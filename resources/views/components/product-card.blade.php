@@ -30,6 +30,9 @@
         'compare_at_price' => $discounted ? $item->selling_price : null,
         'image_url' => $item->image_url,
         'stock' => $item->effectiveQuantity(),
+        'unit_quantity' => $item->packSize(),
+        'max_purchasable_quantity' => $item->maxPurchasableQuantity(),
+        'is_smaller_unit' => $item->isSmallerUnitThanParent(),
         'category' => $item->category?->name,
         'is_variation' => $item->isVariation(),
         'parent' => $parentItem ? [
@@ -47,6 +50,9 @@
             'compare_at_price' => $v->isDiscounted() ? $v->selling_price : null,
             'image_url' => $v->image_url,
             'stock' => (int) $v->effectiveQuantity(),
+            'unit_quantity' => $v->packSize(),
+            'max_purchasable_quantity' => $v->maxPurchasableQuantity(),
+            'is_smaller_unit' => $v->isSmallerUnitThanParent(),
             'is_variation' => $v->isVariation(),
         ])->values(),
     ], JSON_HEX_APOS | JSON_HEX_TAG);

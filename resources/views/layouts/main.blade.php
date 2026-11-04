@@ -981,15 +981,50 @@
                 },
 
                 get unlimited() {
-                    return this.selected ? !!this.selected.is_variation : false;
+                    return this.maxStock === null;
                 },
 
                 get maxStock() {
-                    return this.selected && !this.selected.is_variation ? this.selected.stock : null;
+                    if (!this.selected) return null;
+                    var max = this.selected.max_purchasable_quantity;
+                    return (max === null || max === undefined) ? null : max;
                 },
 
                 get available() {
                     return this.selected ? this.selected.stock > 0 : false;
+                },
+
+                /**
+                 * True when the variation is sold in packs (a carton/roll) and
+                 * the till reports how many base pieces a pack holds.
+                 */
+                isPacked(o) {
+                    if (!o) return false;
+                    var pack = Number(o.unit_quantity || 0);
+                    return pack > 1;
+                },
+
+                /**
+                 * How many the customer can still buy: "3 packs left" for a
+                 * carton, "7 available" for single units. Always show when
+                 * pack stock is tracked.
+                 */
+                packLabel(o) {
+                    if (!o) return '';
+                    var max = o.max_purchasable_quantity;
+                    if (max === null || max === undefined) return '';
+                    if (max < 1) return '';
+
+                    if (!this.isPacked(o)) return max + ' available';
+
+                    return max + (max === 1 ? ' pack left' : ' packs left');
+                },
+
+                /** Stock line text, e.g. "3 packs left · pack of 12". */
+                stockLine(o) {
+                    var label = this.packLabel(o);
+                    if (!label) return '';
+                    return this.isPacked(o) ? label + ' \u00b7 pack of ' + o.unit_quantity : label;
                 },
 
                 fmt(n) {
@@ -1005,12 +1040,18 @@
                 },
 
                 incQty() {
-                    if (this.unlimited || !this.maxStock) { this.qty++; return; }
+                    if (this.unlimited) { this.qty++; return; }
                     this.qty = Math.min(this.maxStock, this.qty + 1);
                 },
 
                 async submit() {
                     if (this.adding || !this.selectedId || !this.available) return;
+
+                    // Never ask for more packs than the parent can support.
+                    if (this.maxStock !== null) {
+                        this.qty = Math.max(1, Math.min(this.maxStock, this.qty || 1));
+                    }
+
                     this.adding = true;
                     this.message = '';
                     this.success = false;
@@ -1062,6 +1103,9 @@
                         compare_at_price: product.compare_at_price || null,
                         image_url: product.image_url || null,
                         stock: product.stock,
+                        unit_quantity: product.unit_quantity || 1,
+                        max_purchasable_quantity: (product.max_purchasable_quantity === undefined ? null : product.max_purchasable_quantity),
+                        is_smaller_unit: !!product.is_smaller_unit,
                         is_variation: false,
                     });
                     initialId = product.id;

@@ -72,6 +72,7 @@ class CheckoutController extends Controller
             'payment_method' => 'required|in:cash_on_delivery,bank_transfer',
             'bank_receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'notes' => 'nullable|string|max:1000',
+            'save_account_details' => 'nullable|boolean',
         ];
 
         if ($showFeeSelector) {
@@ -84,6 +85,16 @@ class CheckoutController extends Controller
 
         if ($cartItems->isEmpty()) {
             return redirect()->route('cart.index')->with('error', 'Your cart is empty.');
+        }
+
+        // The cart may have been filled before the till sold the last pieces,
+        // so re-check both availability and the quantity cap when ordering.
+        if ($stockError = $this->stockError($cartItems)) {
+            if ($request->expectsJson() || $request->ajax() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
+                return response()->json(['success' => false, 'message' => $stockError], 422);
+            }
+
+            return redirect()->route('cart.index')->with('error', $stockError);
         }
 
         $deliveryFee = 0;
@@ -167,6 +178,26 @@ class CheckoutController extends Controller
             return $order;
         });
 
+        // Keep the customer's account in sync with the details they just used.
+        // The email is intentionally left alone: it is the login identity and
+        // may differ from the contact email used for this particular order.
+        try {
+            if (Auth::check() && $request->boolean('save_account_details')) {
+                $updates = [
+                    'name' => $validated['customer_name'],
+                    'phone' => $validated['customer_phone'],
+                ];
+
+                if (! empty($validated['delivery_address'])) {
+                    $updates['address'] = $validated['delivery_address'];
+                }
+
+                Auth::user()->update($updates);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         $this->clearCart();
 
         session()->push('guest_orders', $order->id);
@@ -204,6 +235,30 @@ class CheckoutController extends Controller
         $paymentSettings = PaymentSettings::getActive();
 
         return view('checkout.confirmation', compact('order', 'paymentSettings'));
+    }
+
+    /**
+     * Re-check stock when the order is placed: the cart may have been filled
+     * before the till sold the last pieces.
+     */
+    private function stockError($cartItems): ?string
+    {
+        foreach ($cartItems as $cartItem) {
+            $item = $cartItem->item;
+
+            if (! $item->isPurchasableOnline()) {
+                return "Item '{$item->name}' is no longer available. Please remove it from your cart.";
+            }
+
+            $max = $item->maxPurchasableQuantity();
+            if ($max !== null && $cartItem->quantity > $max) {
+                return $max > 0
+                    ? "Only {$max} of '{$item->name}' are available. Please update your cart."
+                    : "Item '{$item->name}' is out of stock. Please remove it from your cart.";
+            }
+        }
+
+        return null;
     }
 
     private function getCartItems()

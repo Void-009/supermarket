@@ -169,7 +169,7 @@ class OrderController extends Controller
         }
 
         if ($order->status === 'new' && ! $order->processed_by) {
-            $order->update(['processed_by' => auth()->id()]);
+            $order->update(['processed_by' => auth()->id(), 'processed_at' => now()]);
         }
 
         $oldStatus = $order->status;
@@ -298,7 +298,7 @@ class OrderController extends Controller
                     $order->user->notify(new OrderStatusUpdated($order, $oldStatus, 'processing'));
                 }
                 if (! $order->processed_by) {
-                    $order->update(['processed_by' => auth()->id()]);
+                    $order->update(['processed_by' => auth()->id(), 'processed_at' => now()]);
                 }
             }
         } elseif ($validated['payment_status'] === 'failed') {
@@ -426,6 +426,7 @@ class OrderController extends Controller
             'total_amount' => (float) $order->total_amount,
             'notes' => $order->notes,
             'processed_by' => $order->processor?->name,
+            'processed_at' => $order->processed_at?->toISOString(),
             'user_id' => $order->user_id,
             'created_at' => $order->created_at?->toISOString(),
             'updated_at' => $order->updated_at?->toISOString(),

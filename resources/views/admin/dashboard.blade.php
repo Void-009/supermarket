@@ -141,7 +141,7 @@
                         <th class="text-left px-6 py-3 font-medium text-gray-500">Customer</th>
                         <th class="text-left px-6 py-3 font-medium text-gray-500">Amount</th>
                         <th class="text-left px-6 py-3 font-medium text-gray-500">Status</th>
-                        <th class="text-left px-6 py-3 font-medium text-gray-500">Date</th>
+                        <th class="text-left px-6 py-3 font-medium text-gray-500">Date &amp; Time</th>
                         <th class="text-right px-6 py-3 font-medium text-gray-500">Action</th>
                     </tr>
                 </thead>

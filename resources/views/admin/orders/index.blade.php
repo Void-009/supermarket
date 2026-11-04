@@ -71,8 +71,8 @@
                         <th class="px-2.5 py-3 text-left font-medium text-gray-500">Items</th>
                         <th class="px-2.5 py-3 text-left font-medium text-gray-500">Total</th>
                         <th class="px-2.5 py-3 text-left font-medium text-gray-500">Status</th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Processed By</th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Date</th>
+                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Processed By / Time</th>
+                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Date &amp; Time</th>
                         <th class="px-2.5 py-3 text-center font-medium text-gray-500">Action</th>
                     </tr>
                 </thead>

@@ -164,6 +164,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'admin'])-
         Route::delete('/items/{item}', [ItemController::class, 'destroy'])->name('items.destroy');
         Route::post('/items/bulk', [ItemController::class, 'bulkAction'])->name('items.bulk');
         Route::get('/items/variations/manage', [ItemController::class, 'variationsPage'])->name('items.variations.manage');
+        Route::get('/items/variations/pack-stock', [ItemController::class, 'packStockPage'])->name('items.variations.pack-stock');
+        Route::get('/items/variations/pack-stock/data', [ItemController::class, 'packStockData'])->name('items.variations.pack-stock.data');
+        Route::post('/items/variations/pack-stock/override', [ItemController::class, 'updatePackOverride'])->name('items.variations.pack-stock.override');
+        Route::post('/items/variations/pack-stock/toggle', [ItemController::class, 'togglePackStock'])->name('items.variations.pack-stock.toggle');
         Route::get('/items/variations', [ItemController::class, 'variations'])->name('items.variations');
         Route::get('/items/variations/duplicates', [VariationDuplicatesController::class, 'index'])->name('items.variations.duplicates');
         Route::get('/items/variations/duplicates/data', [VariationDuplicatesController::class, 'data'])->name('items.variations.duplicates.data');

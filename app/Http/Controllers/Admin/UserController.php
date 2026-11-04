@@ -29,7 +29,7 @@ class UserController extends Controller
                 });
             })
             ->latest()
-            ->paginate(20);
+            ->paginate(50);
 
         return view('admin.users.index', compact('users'));
     }

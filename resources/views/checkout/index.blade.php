@@ -80,7 +80,7 @@
         </div>
     @else
 
-        <form action="{{ route('checkout.place') }}" method="POST" x-data="checkoutPage()" @submit.prevent="submitOrder" novalidate class="flex flex-col lg:flex-row gap-8 pb-24 lg:pb-0">
+        <form action="{{ route('checkout.place') }}" method="POST" enctype="multipart/form-data" x-data="checkoutPage()" @submit.prevent="submitOrder" novalidate class="flex flex-col lg:flex-row gap-8 pb-24 lg:pb-0">
             @csrf
 
             {{-- Mobile Stepper --}}
@@ -125,25 +125,31 @@
                                 <div class="w-9 h-9 bg-emerald-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
                                     <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
                                 </div>
-                                <div>
-                                    <p class="text-sm font-semibold text-emerald-800">Use your account details?</p>
-                                    <p class="text-xs text-emerald-600 mt-0.5">Quick-fill your name, phone, and email from your account.</p>
-                                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold text-emerald-800">{{ __('messages.use_account_details') }}</p>
+                                    <p class="text-xs text-emerald-600 mt-0.5">{{ __('messages.use_account_details_desc') }}</p>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 mt-2">
+                                        @if($user->name)
+                                            <span class="text-xs text-emerald-700"><span class="font-medium">{{ __('messages.full_name') }}:</span> {{ $user->name }}</span>
+                                        @endif
                                         @if($user->phone)
-                                            <span class="text-xs text-emerald-700"><span class="font-medium">Phone:</span> {{ $user->phone }}</span>
+                                            <span class="text-xs text-emerald-700"><span class="font-medium">{{ __('messages.phone_number') }}:</span> {{ $user->phone }}</span>
                                         @endif
                                         @if($user->email)
-                                            <span class="text-xs text-emerald-700"><span class="font-medium">Email:</span> {{ $user->email }}</span>
+                                            <span class="text-xs text-emerald-700"><span class="font-medium">{{ __('messages.email') }}:</span> {{ $user->email }}</span>
+                                        @endif
+                                        @if($user->address)
+                                            <span class="text-xs text-emerald-700 sm:col-span-2"><span class="font-medium">{{ __('messages.address') }}:</span> {{ \Illuminate\Support\Str::limit($user->address, 100) }}</span>
                                         @endif
                                     </div>
                                 </div>
                             </div>
                             <div class="flex items-center gap-2 sm:flex-shrink-0">
                                 <button type="button" @click="applyAccountInfo()" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-500 hover:bg-emerald-600 rounded-xl transition-colors shadow-sm">
-                                    <i data-lucide="check" class="w-3.5 h-3.5"></i> Yes, use my info
+                                    <i data-lucide="check" class="w-3.5 h-3.5"></i> {{ __('messages.yes_autofill_details') }}
                                 </button>
                                 <button type="button" @click="useAccountInfo = false" class="px-3 py-2 text-sm font-medium text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 rounded-xl transition-colors">
-                                    No thanks
+                                    {{ __('messages.no_thanks') }}
                                 </button>
                             </div>
                         </div>
@@ -176,6 +182,19 @@
                             <p x-show="fieldErrors.customer_email" x-cloak class="text-xs text-red-500 mt-1" x-text="fieldErrors.customer_email"></p>
                         </div>
                     </div>
+
+                    @if($user)
+                    <div class="mt-3 lg:mt-4 flex items-start gap-2.5 p-3 bg-gray-50 border border-gray-200 rounded-xl">
+                        <input type="hidden" name="save_account_details" value="0">
+                        <input type="checkbox" id="save_account_details" name="save_account_details" value="1"
+                               @checked(old('save_account_details', '1') == '1')
+                               class="mt-0.5 w-4 h-4 rounded border-gray-300 text-emerald-500 focus:ring-emerald-500">
+                        <label for="save_account_details" class="text-xs leading-relaxed cursor-pointer select-none">
+                            <span class="block font-semibold text-gray-800">{{ __('messages.save_details_to_account') }}</span>
+                            <span class="block text-gray-500 mt-0.5">{{ __('messages.save_details_to_account_hint') }}</span>
+                        </label>
+                    </div>
+                    @endif
                 </div>
                 </div>
 
@@ -444,10 +463,58 @@
                         @endif
 
                         {{-- Bank Receipt Upload --}}
-                        <div class="mt-4">
-                            <label class="block text-sm font-medium text-purple-700 mb-2">{{ __('messages.upload_receipt') }}</label>
-                            <input type="file" name="bank_receipt" accept="image/*,.pdf" class="w-full px-4 py-3 text-sm border-2 border-dashed border-purple-300 rounded-xl focus:outline-none focus:border-purple-500 transition-colors bg-white">
-                            <p class="text-xs text-purple-600 mt-1">{{ __('messages.upload_receipt_desc') }}</p>
+                        <div class="mt-4" x-ref="receiptUpload">
+                            <label for="bank_receipt" class="block text-sm font-medium text-purple-700 mb-2">{{ __('messages.upload_receipt') }}</label>
+
+                            {{-- The real input stays focusable for keyboards/screen readers, but the
+                                 friendly dropzone below is what people actually see and tap. --}}
+                            <input type="file" id="bank_receipt" name="bank_receipt"
+                                   accept="image/jpeg,image/png,application/pdf"
+                                   class="sr-only" x-ref="receiptInput"
+                                   @change="onReceiptChange($event)">
+
+                            {{-- Empty state: big, tactile dropzone --}}
+                            <div x-show="!receiptFile" x-cloak
+                                 @dragover.prevent="receiptDragOver = true"
+                                 @dragleave.prevent="receiptDragOver = false"
+                                 @drop.prevent="onReceiptDrop($event)"
+                                 :class="receiptDragOver ? 'border-emerald-500 bg-emerald-50' : 'border-purple-300 bg-white hover:bg-purple-50'"
+                                 class="border-2 border-dashed rounded-2xl transition-colors focus-within:ring-2 focus-within:ring-purple-500 focus-within:ring-offset-2">
+                                <label for="bank_receipt" class="flex flex-col items-center justify-center gap-2 px-4 py-7 text-center cursor-pointer">
+                                    <span class="w-14 h-14 rounded-full bg-purple-100 flex items-center justify-center">
+                                        <i data-lucide="upload-cloud" class="w-7 h-7 text-purple-600"></i>
+                                    </span>
+                                    <span class="text-base font-bold text-gray-900">{{ __('messages.tap_to_upload_receipt') }}</span>
+                                    <span class="text-xs text-gray-500">{{ __('messages.receipt_formats') }}</span>
+                                </label>
+                            </div>
+
+                            {{-- Filled state: thumbnail + reassuring green check --}}
+                            <div x-show="receiptFile" x-cloak role="status" aria-live="polite"
+                                 class="flex items-center gap-3 p-3 bg-emerald-50 border-2 border-emerald-200 rounded-2xl">
+                                <div class="w-16 h-16 flex-shrink-0 rounded-xl overflow-hidden bg-white border border-emerald-200 flex items-center justify-center">
+                                    <img x-show="receiptPreview" :src="receiptPreview" alt="{{ __('messages.receipt_attached') }}" class="w-full h-full object-cover">
+                                    <i x-show="!receiptPreview" data-lucide="file-text" class="w-8 h-8 text-emerald-600"></i>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <p class="flex items-center gap-1.5 text-sm font-bold text-emerald-700">
+                                        <i data-lucide="check-circle" class="w-4 h-4 flex-shrink-0"></i>
+                                        {{ __('messages.receipt_attached') }}
+                                    </p>
+                                    <p class="text-xs text-gray-600 truncate mt-0.5" x-text="receiptName"></p>
+                                </div>
+                                <div class="flex flex-col items-end gap-1 flex-shrink-0">
+                                    <label for="bank_receipt" class="px-3 py-1.5 text-xs font-semibold text-purple-700 bg-white border border-purple-200 rounded-lg cursor-pointer hover:bg-purple-50 transition-colors">
+                                        {{ __('messages.change_file') }}
+                                    </label>
+                                    <button type="button" @click="clearReceipt()" class="px-2 py-0.5 text-xs font-medium text-gray-500 hover:text-red-600 transition-colors">
+                                        {{ __('messages.remove_file') }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <p x-show="receiptError" x-cloak aria-live="polite" class="text-xs text-red-500 mt-1.5" x-text="receiptError"></p>
+                            <p x-show="!receiptError && !receiptFile" class="text-xs text-purple-600 mt-1">{{ __('messages.upload_receipt_desc') }}</p>
                             @error('bank_receipt')
                                 <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
                             @enderror
@@ -490,10 +557,12 @@
                         <i data-lucide="arrow-right" class="w-4 h-4"></i>
                     </button>
 
-                    <button type="submit" x-show="step === 3" :disabled="submitting"
-                        class="flex items-center justify-center gap-2 py-3 bg-emerald-500 hover:bg-emerald-600 disabled:opacity-70 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition-all">
+                    <button type="submit" x-show="step === 3" :disabled="submitting || receiptBlocked"
+                        class="flex items-center justify-center gap-2 py-3 font-bold rounded-xl transition-all"
+                        :class="receiptBlocked ? 'bg-amber-100 text-amber-800 border-2 border-amber-300 cursor-not-allowed' : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 active:scale-[0.98]'">
                         <svg x-show="submitting" class="animate-spin w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
-                        <span class="truncate" x-text="'{{ __('messages.place_order') }} — ₦' + formatNumber(grandTotal)"></span>
+                        <i x-show="receiptBlocked" data-lucide="alert-triangle" class="w-4 h-4 flex-shrink-0"></i>
+                        <span class="text-center leading-tight" :class="receiptBlocked ? 'text-sm' : 'truncate'" x-text="receiptBlocked ? '{{ __('messages.upload_receipt_cta') }}' : '{{ __('messages.place_order') }} — ₦' + formatNumber(grandTotal)"></span>
                     </button>
                 </div>
             </div>
@@ -506,9 +575,12 @@
                     @include('components.order-summary-body')
 
                     {{-- Place Order Button (Desktop) --}}
-                    <button type="submit" class="hidden lg:flex mt-6 items-center justify-center gap-2 w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl transition-colors shadow-lg shadow-emerald-500/25" :disabled="submitting">
+                    <button type="submit" class="hidden lg:flex mt-6 items-center justify-center gap-2 w-full py-3.5 font-bold rounded-xl transition-colors"
+                            :disabled="submitting || receiptBlocked"
+                            :class="receiptBlocked ? 'bg-amber-100 text-amber-800 border-2 border-amber-300 cursor-not-allowed' : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25'">
                         <svg x-show="submitting" class="animate-spin w-5 h-5" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
-                        <span x-text="'{{ __('messages.place_order') }} — ₦' + formatNumber(grandTotal)"></span>
+                        <i x-show="receiptBlocked" data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i>
+                        <span class="text-center leading-tight" x-text="receiptBlocked ? '{{ __('messages.upload_receipt_cta') }}' : '{{ __('messages.place_order') }} — ₦' + formatNumber(grandTotal)"></span>
                     </button>
 
                     <a href="{{ route('cart.index') }}" class="mt-3 flex items-center justify-center gap-2 w-full py-3 border border-gray-200 text-gray-600 font-medium rounded-xl hover:bg-gray-50 transition-colors">
@@ -670,6 +742,12 @@
         'sms' => $contactPhones,
         'whatsapp' => $contactWhatsapps,
     ];
+    $accountUserData = $user ? [
+        'name' => $user->name,
+        'phone' => $user->phone ?? '',
+        'email' => $user->email ?? '',
+        'address' => $user->address ?? '',
+    ] : null;
 @endphp
 <script>
 function checkoutPage() {
@@ -677,6 +755,7 @@ function checkoutPage() {
     var mq = null;
     var mqHandler = null;
     var deckObserver = null;
+    var receiptObjectUrl = null;
 
     var ERR = {
         name: @json(__('messages.required_field')),
@@ -685,6 +764,9 @@ function checkoutPage() {
         area: @json(__('messages.select_delivery_area_error')),
         address: @json(__('messages.enter_delivery_address')),
         payment: @json(__('messages.select_payment_method_error')),
+        receipt: @json(__('messages.upload_receipt_error')),
+        receiptType: @json(__('messages.invalid_receipt_type')),
+        receiptSize: @json(__('messages.receipt_too_large')),
     };
 
     return {
@@ -700,10 +782,17 @@ function checkoutPage() {
         selectedLocationName: '',
         deliveryLocations: @json($deliveryLocations),
         useAccountInfo: null,
-        accountUser: @json($user ? ['name' => $user->name, 'phone' => $user->phone ?? '', 'email' => $user->email ?? ''] : null),
+        accountUser: @json($accountUserData),
         isBulkOrder: @json($isBulkOrder),
         showFeeSelector: @json($deliverySettings['show_fee_selector']),
         totalQuantity: {{ $totalQuantity }},
+
+        // --- Bank transfer receipt ---
+        receiptFile: null,
+        receiptName: '',
+        receiptPreview: null,
+        receiptError: '',
+        receiptDragOver: false,
 
         // --- Mobile slide deck ---
         step: 1,
@@ -878,9 +967,17 @@ function checkoutPage() {
             const nameField = document.getElementById('customer_name');
             const phoneField = document.getElementById('customer_phone');
             const emailField = document.getElementById('customer_email');
+            const addressField = document.getElementById('delivery_address');
             if (nameField && this.accountUser.name) nameField.value = this.accountUser.name;
             if (phoneField && this.accountUser.phone) phoneField.value = this.accountUser.phone;
             if (emailField && this.accountUser.email) emailField.value = this.accountUser.email;
+            if (addressField && this.accountUser.address) addressField.value = this.accountUser.address;
+            this.fieldErrors = Object.assign({}, this.fieldErrors, {
+                customer_name: '',
+                customer_phone: '',
+                customer_email: '',
+                delivery_address: '',
+            });
             this.useAccountInfo = true;
             this.$nextTick(() => { if (typeof lucide !== 'undefined') lucide.createIcons(); });
         },
@@ -905,6 +1002,91 @@ function checkoutPage() {
 
         formatNumber(num) {
             return Number(num).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        },
+
+        /** Bank transfers are blocked until the customer attaches a valid receipt. */
+        get needsReceipt() {
+            return this.paymentMethod === 'bank_transfer';
+        },
+
+        get receiptBlocked() {
+            return this.needsReceipt && !this.receiptFile;
+        },
+
+        onReceiptChange(e) {
+            var file = e.target.files && e.target.files[0];
+            if (!file) { this.clearReceipt(); return; }
+            this.processReceipt(file);
+        },
+
+        onReceiptDrop(e) {
+            this.receiptDragOver = false;
+            var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (!file) return;
+
+            // Mirror the dropped file into the real input so the browser submits it
+            // with the rest of the form. submitOrder has a fallback for older browsers.
+            var input = this.$refs.receiptInput;
+            if (input && typeof DataTransfer !== 'undefined') {
+                try {
+                    var dt = new DataTransfer();
+                    dt.items.add(file);
+                    input.files = dt.files;
+                } catch (err) {}
+            }
+
+            this.processReceipt(file);
+        },
+
+        processReceipt(file) {
+            var name = (file.name || '').toLowerCase();
+            // Some mobile browsers leave file.type empty, so also check the extension.
+            var isImage = file.type.indexOf('image/') === 0 || /\.(jpe?g|png)$/.test(name);
+            var isPdf = file.type === 'application/pdf' || /\.pdf$/.test(name);
+
+            if (!isImage && !isPdf) {
+                this.clearReceipt(true);
+                this.receiptError = ERR.receiptType;
+                return;
+            }
+            if (file.size > 5 * 1024 * 1024) {
+                this.clearReceipt(true);
+                this.receiptError = ERR.receiptSize;
+                return;
+            }
+
+            if (receiptObjectUrl) {
+                URL.revokeObjectURL(receiptObjectUrl);
+                receiptObjectUrl = null;
+            }
+
+            this.receiptFile = file;
+            this.receiptName = file.name;
+            this.receiptError = '';
+
+            if (isImage) {
+                receiptObjectUrl = URL.createObjectURL(file);
+                this.receiptPreview = receiptObjectUrl;
+            } else {
+                this.receiptPreview = null;
+            }
+
+            this.$nextTick(() => { if (typeof lucide !== 'undefined') lucide.createIcons(); });
+        },
+
+        clearReceipt(keepError) {
+            var input = this.$refs.receiptInput;
+            if (input) input.value = '';
+
+            if (receiptObjectUrl) {
+                URL.revokeObjectURL(receiptObjectUrl);
+                receiptObjectUrl = null;
+            }
+
+            this.receiptFile = null;
+            this.receiptName = '';
+            this.receiptPreview = null;
+            if (!keepError) this.receiptError = '';
         },
 
         async submitOrder(e) {
@@ -934,12 +1116,18 @@ function checkoutPage() {
                 return;
             }
 
-            if (this.paymentMethod === 'bank_transfer') {
-                const fileInput = document.querySelector('input[name="bank_receipt"]');
-                if (!fileInput.files || fileInput.files.length === 0) {
-                    showToast('{{ __('messages.upload_receipt_error') }}', 'error');
-                    return;
+            if (this.receiptBlocked) {
+                this.receiptError = ERR.receipt;
+                if (this.isMobile && this.step !== 3) {
+                    this.step = 3;
+                    this.$nextTick(() => this.refreshDeck());
+                    this.scrollDeckIntoView();
                 }
+                if (this.$refs.receiptUpload) {
+                    this.$refs.receiptUpload.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+                showToast(ERR.receipt, 'error');
+                return;
             }
 
             this.submitting = true;
@@ -948,6 +1136,11 @@ function checkoutPage() {
             try {
                 const form = e.target;
                 const fd = new FormData(form);
+
+                // Dropped files may not reach the native input in older browsers.
+                if (this.receiptFile && this.$refs.receiptInput && (!this.$refs.receiptInput.files || !this.$refs.receiptInput.files.length)) {
+                    fd.append('bank_receipt', this.receiptFile, this.receiptName || 'receipt');
+                }
 
                 const res = await fetch(form.action, {
                     method: 'POST',

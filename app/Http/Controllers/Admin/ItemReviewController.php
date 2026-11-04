@@ -67,7 +67,7 @@ class ItemReviewController extends Controller
             $query->whereRaw('TIMESTAMPDIFF(SECOND, created_at, last_synced_at) > 120');
         }
 
-        $items = $query->latest('last_synced_at')->paginate(25)->withQueryString();
+        $items = $query->latest('last_synced_at')->paginate(50)->withQueryString();
 
         $rows = $items->getCollection()->map(function (Item $item) {
             $isNew = $item->created_at

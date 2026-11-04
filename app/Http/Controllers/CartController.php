@@ -46,7 +46,7 @@ class CartController extends Controller
                 'price' => (float) $cartItem->item->effectivePrice(),
                 'original_price' => $cartItem->item->isDiscounted() ? (float) $cartItem->item->selling_price : null,
                 'quantity' => (int) $cartItem->quantity,
-                'max' => $cartItem->item->isVariation() ? null : (int) $cartItem->item->quantity,
+                'max' => $cartItem->item->maxPurchasableQuantity(),
             ];
         })->values();
 
@@ -87,10 +87,17 @@ class CartController extends Controller
             $existingQuantity = $cartItem->quantity;
         }
 
-        // Variations have no real stock (the POS export always reports 0), so they
-        // are sold without a quantity limit. Only stock-tracked parents are capped.
-        if (!$item->isVariation() && $item->quantity < ($existingQuantity + $validated['quantity'])) {
-            return response()->json(['success' => false, 'message' => 'Insufficient stock. Only ' . $item->quantity . ' items available.'], 422);
+        // Stock-tracked lines are capped at what is actually sellable. A
+        // variation carton returns null while pack stock is disabled, which
+        // keeps the old "no quantity limit" behaviour until the shop enables it.
+        $max = $item->maxPurchasableQuantity();
+        if ($max !== null && $max < ($existingQuantity + $validated['quantity'])) {
+            return response()->json([
+                'success' => false,
+                'message' => $max > 0
+                    ? 'Insufficient stock. Only ' . $max . ' available.'
+                    : 'Item is out of stock.',
+            ], 422);
         }
 
         if ($cartItem) {
@@ -127,10 +134,13 @@ class CartController extends Controller
             return response()->json(['success' => false, 'message' => 'Item not available.'], 404);
         }
 
-        if (!$cartItem->item->isVariation() && $cartItem->item->quantity < $validated['quantity']) {
+        $max = $cartItem->item->maxPurchasableQuantity();
+        if ($max !== null && $max < $validated['quantity']) {
             return response()->json([
                 'success' => false,
-                'message' => 'Only ' . $cartItem->item->quantity . ' items available in stock.',
+                'message' => $max > 0
+                    ? 'Only ' . $max . ' available in stock.'
+                    : 'Item is out of stock.',
             ], 422);
         }
 

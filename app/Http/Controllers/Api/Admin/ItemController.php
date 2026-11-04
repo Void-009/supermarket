@@ -140,6 +140,7 @@ class ItemController extends Controller
             'discount_starts_at' => 'nullable|date',
             'discount_ends_at' => 'nullable|date|after_or_equal:discount_starts_at',
             'quantity' => 'sometimes|required|integer|min:0',
+            'unit_quantity_override' => 'nullable|integer|min:0|max:100000',
             'image_url' => 'nullable|string|max:500',
             'is_visible_online' => 'boolean',
             'is_bulky' => 'boolean',

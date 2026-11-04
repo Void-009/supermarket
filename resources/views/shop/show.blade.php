@@ -123,6 +123,9 @@
                                     <template x-if="o.stock < 1">
                                         <span class="text-xs font-semibold text-red-600">{{ __('messages.out_of_stock') }}</span>
                                     </template>
+                                    <template x-if="o.stock > 0 && packLabel(o)">
+                                        <span class="text-[11px] font-medium text-gray-500 whitespace-nowrap" x-text="packLabel(o)"></span>
+                                    </template>
                                     <span class="text-sm font-bold text-emerald-600" x-text="fmt(o.selling_price)"></span>
                                 </span>
                             </button>
@@ -146,8 +149,8 @@
                     <span class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-green-50 text-green-700 rounded-lg text-sm font-semibold border border-green-200">
                         <i data-lucide="check-circle" class="w-4 h-4"></i>
                         In Stock
-                        <template x-if="!selected.is_variation">
-                            <span class="text-green-600 font-normal" x-text="'(' + selected.stock + ' {{ __('messages.available', ['count' => '']) }})'"></span>
+                        <template x-if="stockLine(selected)">
+                            <span class="text-green-600 font-normal" x-text="'(' + stockLine(selected) + ')'"></span>
                         </template>
                     </span>
                 </template>

@@ -66,8 +66,11 @@
                     <template x-if="picker.selected && picker.selected.stock > 0">
                         <span class="inline-flex items-center gap-1.5 py-0.5 px-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-[11px] font-semibold">
                             {{ __('messages.in_stock') }}
-                            <template x-if="!picker.selected.is_variation">
-                                <span class="font-normal text-emerald-600" x-text="'(' + picker.selected.stock + ' {{ __("messages.available", ["count" => ""]) }})'"></span>
+                            <template x-if="picker.packLabel(picker.selected)">
+                                <span class="font-normal text-emerald-600" x-text="'(' + picker.packLabel(picker.selected) + ')'"></span>
+                            </template>
+                            <template x-else-if="picker.stockLine(picker.selected)">
+                                <span class="font-normal text-emerald-600" x-text="'(' + picker.stockLine(picker.selected) + ')'"></span>
                             </template>
                         </span>
                     </template>
@@ -92,6 +95,9 @@
                                         <span class="flex items-center gap-2 shrink-0">
                                             <template x-if="o.stock < 1">
                                                 <span class="text-[10px] font-semibold text-red-600">{{ __('messages.out_of_stock') }}</span>
+                                            </template>
+                                            <template x-if="o.stock > 0 && picker.packLabel(o)">
+                                                <span class="text-[10px] font-medium text-gray-500 whitespace-nowrap" x-text="picker.packLabel(o)"></span>
                                             </template>
                                             <span class="text-[13px] font-bold text-emerald-600 whitespace-nowrap" x-text="picker.fmt(o.selling_price)"></span>
                                         </span>

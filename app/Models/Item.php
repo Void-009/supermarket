@@ -20,7 +20,8 @@ class Item extends Model
         'slug', 'description', 'cost_price', 'selling_price',
         'discount_percentage', 'discount_is_active', 'discount_starts_at', 'discount_ends_at',
         'promo_price', 'promo_start_at', 'promo_end_at',
-        'quantity', 'image_url', 'is_visible_online', 'is_bulky', 'is_admin_favorite', 'stock_status',
+        'quantity', 'unit_quantity', 'unit_quantity_override',
+        'image_url', 'is_visible_online', 'is_bulky', 'is_admin_favorite', 'stock_status',
         'last_modified', 'last_synced_at', 'pos_inactive', 'pos_missing_since', 'hidden_by_admin',
         'owned_by_pos',
     ];
@@ -54,6 +55,8 @@ class Item extends Model
             'is_bulky' => 'boolean',
             'is_admin_favorite' => 'boolean',
             'quantity' => 'integer',
+            'unit_quantity' => 'integer',
+            'unit_quantity_override' => 'integer',
         ];
     }
 
@@ -190,20 +193,131 @@ class Item extends Model
      * Effective sellable stock for the online shop.
      *
      * Variation rows come from the POS export with quantity 0 (per-variation
-     * stock is not reported), so their availability follows the parent: if the
-     * parent is in stock every child is treated as in stock, and when the
-     * parent runs out every child is treated as out of stock. Non-variations
-     * use their own quantity.
+     * stock is not reported), so their availability follows the parent. Most
+     * variations are a pack of several base units ("Quantity Unit Quantity"),
+     * so a carton of 18 can only be sold when the parent still has 18 pieces.
+     *
+     * Pack tracking is behind the variation_pack_stock_enabled setting so the
+     * shop can review the preview report before the rule goes live.
      */
     public function effectiveQuantity(): int
     {
-        if ($this->isVariation()) {
+        if ($this->isVariation() && ! static::packStockEnabled()) {
             $parent = $this->parentItem;
 
-            return $parent ? (int) $parent->quantity : (int) $this->quantity;
+            return $parent ? max(0, (int) $parent->quantity) : max(0, (int) $this->quantity);
         }
 
-        return (int) $this->quantity;
+        return $this->previewAvailableQuantity();
+    }
+
+    /**
+     * The pack rule applied regardless of the feature flag. Used by the admin
+     * preview so the shop can see what enabling the rule would do.
+     */
+    public function previewAvailableQuantity(): int
+    {
+        if (! $this->isVariation()) {
+            return max(0, (int) $this->quantity);
+        }
+
+        $parent = $this->parentItem;
+        if (! $parent) {
+            return max(0, (int) $this->quantity);
+        }
+
+        $parentQuantity = max(0, (int) $parent->quantity);
+
+        if ($this->packSize() <= 1) {
+            return $parentQuantity;
+        }
+
+        // Always trust Quantity Unit Quantity. Do not apply the "smaller unit" price exception.
+        return intdiv($parentQuantity, $this->packSize());
+    }
+
+    /**
+     * How many base units make one pack, from the POS "Quantity Unit
+     * Quantity" column. An admin override always wins, so a wrong till value
+     * can be corrected without the sync overwriting it.
+     */
+    public function packSize(): int
+    {
+        $override = (int) ($this->unit_quantity_override ?? 0);
+
+        if ($override > 0) {
+            return $override;
+        }
+
+        return max(1, (int) $this->unit_quantity);
+    }
+
+    /**
+     * A child can be smaller than the unit the parent is stocked in: a half
+     * bundle, a single piece of a dinner set. There the POS pack size is in
+     * pieces while the parent's quantity is in sets/bundles, so dividing would
+     * wrongly empty the shelf. Both the cost and the selling price have to be
+     * clearly below the parent's before we treat it as a smaller unit.
+     */
+    public function isSmallerUnitThanParent(): bool
+    {
+        if (! $this->isVariation()) {
+            return false;
+        }
+
+        $parent = $this->parentItem;
+        if (! $parent) {
+            return false;
+        }
+
+        $parentCost = (float) $parent->cost_price;
+        $parentSell = (float) $parent->selling_price;
+        $childCost = (float) $this->cost_price;
+        $childSell = (float) $this->selling_price;
+
+        if ($parentCost <= 0 || $parentSell <= 0 || $childCost <= 0 || $childSell <= 0) {
+            return false;
+        }
+
+        return $childCost < $parentCost * 0.8 && $childSell < $parentSell * 0.8;
+    }
+
+    /**
+     * Maximum quantity a customer may put in the cart, or null when the item is
+     * not quantity-tracked (variations before pack stock is enabled).
+     */
+    public function maxPurchasableQuantity(): ?int
+    {
+        if (! $this->isVariation()) {
+            return max(0, (int) $this->quantity);
+        }
+
+        return static::packStockEnabled() ? $this->effectiveQuantity() : null;
+    }
+
+    protected static ?bool $packStockEnabledCache = null;
+
+    /**
+     * Whether variation availability follows the pack size. Cached per request
+     * because this is checked for every card, variation and cart line.
+     */
+    public static function packStockEnabled(): bool
+    {
+        return static::$packStockEnabledCache ??= filter_var(
+            Setting::get('variation_pack_stock_enabled', '0'),
+            FILTER_VALIDATE_BOOL
+        );
+    }
+
+    public static function forgetPackStockFlag(): void
+    {
+        static::$packStockEnabledCache = null;
+    }
+
+    public static function setPackStockEnabled(bool $enabled): void
+    {
+        Setting::set('variation_pack_stock_enabled', $enabled ? '1' : '0', 'shop');
+        static::forgetPackStockFlag();
     }
 
     /**

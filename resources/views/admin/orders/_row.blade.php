@@ -30,8 +30,16 @@
             {{ ucfirst($order->status) }}
         </span>
     </td>
-    <td class="px-2.5 py-4 text-gray-600 max-w-[120px] break-words">{{ $order->processor?->name ?? '—' }}</td>
-    <td class="px-2.5 py-4 text-gray-500 whitespace-nowrap">{{ $order->created_at->format('M d, Y') }}</td>
+    <td class="px-2.5 py-4 text-gray-600 max-w-[140px] break-words">
+        <div>{{ $order->processor?->name ?? '—' }}</div>
+        @if($order->processed_at)
+            <div class="text-[11px] text-gray-400 whitespace-nowrap">{{ $order->processed_at->format('M d, Y g:i A') }}</div>
+        @endif
+    </td>
+    <td class="px-2.5 py-4 text-gray-500 whitespace-nowrap">
+        <div>{{ $order->created_at->format('M d, Y') }}</div>
+        <div class="text-[11px] text-gray-400">{{ $order->created_at->format('g:i A') }}</div>
+    </td>
     <td class="px-2.5 py-4 text-center whitespace-nowrap">
         <div class="inline-flex items-center gap-1.5">
             @if($rowWa)

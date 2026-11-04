@@ -174,6 +174,7 @@ class PosSyncService
             'promo_start_at' => $this->parseDate($payload['promo_start_at'] ?? null),
             'promo_end_at' => $this->parseDate($payload['promo_end_at'] ?? null),
             'quantity' => $quantity,
+            'unit_quantity' => $this->unitQuantity($payload['unit_quantity'] ?? null),
             'is_visible_online' => ! $inactive && ($isVariation || $quantity > 0),
             'pos_inactive' => $inactive,
             'stock_status' => $this->stockStatus($quantity),
@@ -349,6 +350,15 @@ class PosSyncService
             $visible = ! $hidden && ! $inactive && ($isVariation || $quantity > 0);
             if ((bool) ($raw['is_visible_online'] ?? true) !== $visible) {
                 $data['is_visible_online'] = $visible;
+            }
+        }
+
+        // The till's pack size ("Quantity Unit Quantity"). Admin overrides live
+        // in unit_quantity_override and are deliberately never touched here.
+        if (array_key_exists('unit_quantity', $payload)) {
+            $unitQuantity = $this->unitQuantity($payload['unit_quantity']);
+            if ((int) ($raw['unit_quantity'] ?? 1) !== $unitQuantity) {
+                $data['unit_quantity'] = $unitQuantity;
             }
         }
 
@@ -918,6 +928,15 @@ class PosSyncService
     private function money(mixed $value): float
     {
         return round((float) $value, 2);
+    }
+
+    /**
+     * How many base units make one sellable pack. The export leaves it blank
+     * for single pieces, which is normalised to 1.
+     */
+    private function unitQuantity(mixed $value): int
+    {
+        return max(1, (int) round((float) $value));
     }
 
     private function nullableMoney(mixed $value): ?float

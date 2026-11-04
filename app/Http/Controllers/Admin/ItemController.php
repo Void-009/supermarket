@@ -53,7 +53,7 @@ class ItemController extends Controller
             default:            $query->latest(); break;
         }
 
-        $items = $query->paginate(25)->withQueryString();
+        $items = $query->paginate(50)->withQueryString();
 
         if ($request->expectsJson()) {
             return response()->json($items);
@@ -129,7 +129,7 @@ class ItemController extends Controller
             default:            $query->latest(); break;
         }
 
-        $items = $query->paginate(25)->withQueryString();
+        $items = $query->paginate(50)->withQueryString();
 
         $totalMissing = (clone $base)->count();
 
@@ -211,6 +211,7 @@ class ItemController extends Controller
             'discount_starts_at' => 'nullable|date',
             'discount_ends_at' => 'nullable|date|after_or_equal:discount_starts_at',
             'quantity' => 'sometimes|required|integer|min:0',
+            'unit_quantity_override' => 'nullable|integer|min:0|max:100000',
             'image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:5120',
             'image_url' => 'nullable|string|max:500',
             'is_visible_online' => 'boolean',
@@ -317,8 +318,9 @@ class ItemController extends Controller
         $page = max((int) $request->input('page', 1), 1);
         $search = $request->input('search', '');
 
-        $query = Item::where('pos_item_id', 'like', '%@%')
-            ->select('id', 'pos_item_id', 'name', 'display_name', 'quantity', 'is_visible_online', 'selling_price', 'cost_price', 'stock_status');
+        $query = Item::with('parentItem')
+            ->where('pos_item_id', 'like', '%@%')
+            ->select('id', 'pos_item_id', 'parent_item_number', 'name', 'display_name', 'quantity', 'unit_quantity', 'unit_quantity_override', 'is_visible_online', 'selling_price', 'cost_price', 'stock_status');
 
         if ($search !== '') {
             $searchTerm = '%' . $search . '%';
@@ -338,6 +340,11 @@ class ItemController extends Controller
             ->limit($perPage)
             ->get();
 
+        $items->each(function (Item $item) {
+            $item->setAttribute('pack_size', $item->packSize());
+            $item->setAttribute('available_quantity', $item->previewAvailableQuantity());
+        });
+
         return response()->json([
             'success' => true,
             'items' => $items,
@@ -345,6 +352,185 @@ class ItemController extends Controller
             'current_page' => $page,
             'per_page' => $perPage,
             'last_page' => (int) ceil($total / $perPage),
+        ]);
+    }
+
+    /**
+     * Preview of the pack-size rule: which variations exist, what the till
+     * says a pack contains, and how many packs the parent can still make.
+     * The shop reviews this page, fixes bad pack sizes inline, then enables
+     * the rule with the toggle.
+     */
+    public function packStockPage()
+    {
+        if (!auth()->user()->hasPermission('modify_items')) {
+            abort(403, 'You do not have permission to view items.');
+        }
+
+        return view('admin.variations.pack-stock', [
+            'enabled' => Item::packStockEnabled(),
+        ]);
+    }
+
+    public function packStockData(Request $request): JsonResponse
+    {
+        if (!auth()->user()->hasPermission('modify_items')) {
+            abort(403, 'You do not have permission to view items.');
+        }
+
+        $search = trim((string) $request->input('search', ''));
+        $filter = (string) $request->input('filter', 'all');
+        $perPage = min(max((int) $request->input('per_page', 100), 1), 200);
+        $page = max((int) $request->input('page', 1), 1);
+
+        $variations = Item::with('parentItem')
+            ->where('pos_item_id', 'like', '%@%')
+            ->get();
+
+        $rows = $variations->map(function (Item $item) {
+            $parent = $item->parentItem;
+            $parentQuantity = $parent ? max(0, (int) $parent->quantity) : 0;
+            $packSize = $item->packSize();
+            $isSmaller = $item->isSmallerUnitThanParent();
+            $available = $item->previewAvailableQuantity();
+
+            return [
+                'id' => $item->id,
+                'name' => $item->name,
+                'display_name' => $item->display_name,
+                'pos_item_id' => $item->pos_item_id,
+                'parent_item_number' => $item->parent_item_number,
+                'parent_name' => $parent?->name,
+                'parent_quantity' => $parentQuantity,
+                'pos_pack_size' => max(1, (int) $item->unit_quantity),
+                'override' => $item->unit_quantity_override !== null
+                    ? (int) $item->unit_quantity_override
+                    : null,
+                'pack_size' => $packSize,
+                'available' => $available,
+                'is_smaller_unit' => $isSmaller,
+                'is_tracked' => $packSize > 1 && ! $isSmaller,
+                'newly_out' => $parentQuantity > 0 && $available < 1,
+                'already_out' => $parentQuantity < 1,
+                'is_visible_online' => (bool) $item->is_visible_online,
+                'selling_price' => (float) $item->selling_price,
+                'cost_price' => (float) $item->cost_price,
+            ];
+        })->values();
+
+        $stats = [
+            'total' => $rows->count(),
+            'pack_tracked' => $rows->where('is_tracked', true)->count(),
+            'newly_out' => $rows->where('newly_out', true)->count(),
+            'overrides' => $rows->filter(fn ($row) => $row['override'] !== null)->count(),
+            'smaller' => $rows->where('is_smaller_unit', true)->count(),
+        ];
+
+        $filtered = match ($filter) {
+            'newly_out' => $rows->where('newly_out', true),
+            'pack' => $rows->where('is_tracked', true),
+            'smaller' => $rows->where('is_smaller_unit', true),
+            'overrides' => $rows->filter(fn ($row) => $row['override'] !== null),
+            default => $rows,
+        };
+
+        if ($search !== '') {
+            $needle = mb_strtolower($search);
+            $filtered = $filtered->filter(function (array $row) use ($needle) {
+                $haystack = mb_strtolower(implode(' ', array_filter([
+                    $row['name'],
+                    $row['display_name'],
+                    $row['pos_item_id'],
+                    $row['parent_name'],
+                ])));
+
+                return str_contains($haystack, $needle);
+            });
+        }
+
+        $filtered = $filtered->sort(function (array $a, array $b) {
+            if ($a['newly_out'] !== $b['newly_out']) {
+                return $b['newly_out'] <=> $a['newly_out'];
+            }
+
+            return strcasecmp(
+                (string) ($a['display_name'] ?: $a['name']),
+                (string) ($b['display_name'] ?: $b['name'])
+            );
+        })->values();
+
+        $total = $filtered->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $page = min($page, $lastPage);
+
+        return response()->json([
+            'success' => true,
+            'enabled' => Item::packStockEnabled(),
+            'stats' => $stats,
+            'items' => $filtered->slice(($page - 1) * $perPage, $perPage)->values(),
+            'total' => $total,
+            'current_page' => $page,
+            'per_page' => $perPage,
+            'last_page' => $lastPage,
+        ]);
+    }
+
+    public function updatePackOverride(Request $request): JsonResponse
+    {
+        if (!auth()->user()->hasPermission('modify_items')) {
+            abort(403, 'You do not have permission to modify items.');
+        }
+
+        $validated = $request->validate([
+            'id' => 'required|integer|exists:items,id',
+            'unit_quantity_override' => 'nullable|integer|min:0|max:100000',
+        ]);
+
+        $item = Item::with('parentItem')->findOrFail($validated['id']);
+
+        if (! $item->isVariation()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pack size can only be set on a variation.',
+            ], 422);
+        }
+
+        $override = $validated['unit_quantity_override'] ?? null;
+        if ($override !== null && (int) $override <= 0) {
+            $override = null;
+        }
+
+        $item->update(['unit_quantity_override' => $override]);
+
+        return response()->json([
+            'success' => true,
+            'message' => $override === null
+                ? 'Override cleared; using the POS pack size.'
+                : 'Pack size override saved.',
+            'pack_size' => $item->packSize(),
+            'available' => $item->previewAvailableQuantity(),
+            'is_smaller_unit' => $item->isSmallerUnitThanParent(),
+        ]);
+    }
+
+    public function togglePackStock(Request $request): JsonResponse
+    {
+        if (!auth()->user()->hasPermission('modify_items')) {
+            abort(403, 'You do not have permission to modify items.');
+        }
+
+        $validated = $request->validate([
+            'enabled' => 'required|boolean',
+        ]);
+
+        Item::setPackStockEnabled((bool) $validated['enabled']);
+
+        return response()->json([
+            'success' => true,
+            'enabled' => Item::packStockEnabled(),
+            'message' => Item::packStockEnabled()
+                ? 'Pack-based variation stock is now live.'
+                : 'Pack-based variation stock is disabled.',
         ]);
     }
 

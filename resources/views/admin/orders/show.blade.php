@@ -19,6 +19,9 @@
         <div>
             <h2 class="text-xl sm:text-2xl font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">Order #{{ $order->id }}</h2>
             <p class="text-sm text-gray-500 mt-1">Placed {{ $order->created_at->format('M d, Y \a\t g:i A') }}</p>
+            @if($order->processed_at)
+                <p class="text-sm text-gray-500">Processed {{ $order->processed_at->format('M d, Y \a\t g:i A') }}</p>
+            @endif
             @if($order->is_bulk_order)
                 <span class="inline-flex items-center gap-1 mt-2 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
                     <i data-lucide="package" class="w-3 h-3"></i> Bulk Order

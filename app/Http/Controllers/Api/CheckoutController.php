@@ -73,6 +73,7 @@ class CheckoutController extends Controller
             'delivery_address' => 'required_if:delivery_method,delivery|nullable|string',
             'payment_method' => 'required|in:cash_on_delivery,bank_transfer',
             'notes' => 'nullable|string|max:1000',
+            'save_account_details' => 'nullable|boolean',
         ];
 
         if ($showFeeSelector) {
@@ -94,6 +95,16 @@ class CheckoutController extends Controller
                 return response()->json([
                     'success' => false,
                     'message' => "Item '{$cartItem->item->name}' is no longer available.",
+                ], 422);
+            }
+
+            $max = $cartItem->item->maxPurchasableQuantity();
+            if ($max !== null && $cartItem->quantity > $max) {
+                return response()->json([
+                    'success' => false,
+                    'message' => $max > 0
+                        ? "Only {$max} of '{$cartItem->item->name}' are available."
+                        : "Item '{$cartItem->item->name}' is out of stock.",
                 ], 422);
             }
         }
@@ -162,6 +173,26 @@ class CheckoutController extends Controller
 
             return $order;
         });
+
+        // Keep the customer's account in sync with the details they just used.
+        // The email is intentionally left alone: it is the login identity and
+        // may differ from the contact email used for this particular order.
+        try {
+            if ($request->boolean('save_account_details')) {
+                $updates = [
+                    'name' => $validated['customer_name'],
+                    'phone' => $validated['customer_phone'],
+                ];
+
+                if (! empty($validated['delivery_address'])) {
+                    $updates['address'] = $validated['delivery_address'];
+                }
+
+                $request->user()->update($updates);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
 
         CartItem::forUser($request->user()->id)->delete();
 

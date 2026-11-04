@@ -26,7 +26,7 @@ class DeliveryLocationController extends Controller
             })
             ->orderBy('sort_order')
             ->orderBy('name')
-            ->paginate(25)
+            ->paginate(50)
             ->withQueryString();
 
         if ($request->expectsJson()) {

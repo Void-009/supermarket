@@ -42,7 +42,7 @@ class CategoryController extends Controller
             $categories->latest();
         }
 
-        $categories = $categories->paginate(25)->withQueryString();
+        $categories = $categories->paginate(50)->withQueryString();
 
         if ($request->expectsJson()) {
             return response()->json($categories);

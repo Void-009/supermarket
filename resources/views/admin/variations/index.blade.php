@@ -13,6 +13,9 @@
             <p class="text-sm text-gray-500 mt-1">Manage quantities for items with variation IDs (e.g. <code class="bg-gray-100 px-1 rounded text-xs">1070@3467</code>).</p>
         </div>
         <div class="flex items-center gap-2">
+            <a href="{{ route('admin.items.variations.pack-stock') }}" class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-xl transition-colors shadow-sm">
+                <i data-lucide="package-search" class="w-4 h-4"></i> Pack Stock Preview
+            </a>
             <a href="{{ route('admin.items.variations.duplicates') }}" class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-xl transition-colors shadow-sm">
                 <i data-lucide="copy" class="w-4 h-4"></i> Review Duplicates
             </a>
@@ -156,7 +159,7 @@
             {{-- Desktop --}}
             <div class="hidden md:block bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
                 <div class="overflow-x-auto">
-                    <table class="w-full text-sm min-w-[700px]">
+                    <table class="w-full text-sm min-w-[850px]">
                         <thead class="bg-gray-50 border-b border-gray-200">
                             <tr>
                                 <th class="px-4 py-3 w-12">
@@ -165,6 +168,8 @@
                                 <th class="px-4 py-3 text-left font-medium text-gray-500 text-xs uppercase tracking-wider">Name</th>
                                 <th class="px-4 py-3 text-left font-medium text-gray-500 text-xs uppercase tracking-wider">POS ID</th>
                                 <th class="px-4 py-3 text-center font-medium text-gray-500 text-xs uppercase tracking-wider w-32">Quantity</th>
+                                <th class="px-4 py-3 text-center font-medium text-gray-500 text-xs uppercase tracking-wider w-24">Units / Pack</th>
+                                <th class="px-4 py-3 text-center font-medium text-gray-500 text-xs uppercase tracking-wider w-24">Available</th>
                                 <th class="px-4 py-3 text-center font-medium text-gray-500 text-xs uppercase tracking-wider w-24">Status</th>
                                 <th class="px-4 py-3 text-right font-medium text-gray-500 text-xs uppercase tracking-wider w-32">Price</th>
                             </tr>
@@ -189,6 +194,8 @@
                                             <button @click="incrementQty(idx)" class="w-8 h-8 flex items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-600 transition-colors text-sm font-bold flex-shrink-0">+</button>
                                         </div>
                                     </td>
+                                    <td class="px-4 py-3 text-center font-medium text-gray-700" x-text="item.pack_size"></td>
+                                    <td class="px-4 py-3 text-center font-semibold" :class="item.available_quantity > 0 ? 'text-emerald-700' : 'text-red-600'" x-text="item.available_quantity"></td>
                                     <td class="px-4 py-3 text-center">
                                         <template x-if="item.quantity > 0">
                                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Visible</span>
@@ -223,6 +230,10 @@
                                     <template x-if="item.quantity <= 0">
                                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-600 border border-gray-200 flex-shrink-0">Hidden</span>
                                     </template>
+                                </div>
+                                <div class="flex items-center gap-3 mt-2 text-[11px] text-gray-500">
+                                    <span>Units / pack: <span class="font-medium text-gray-700" x-text="item.pack_size"></span></span>
+                                    <span>Available: <span class="font-semibold" :class="item.available_quantity > 0 ? 'text-emerald-700' : 'text-red-600'" x-text="item.available_quantity"></span></span>
                                 </div>
                                 <div class="flex items-center justify-between mt-3">
                                     <div class="flex items-center justify-center gap-1">

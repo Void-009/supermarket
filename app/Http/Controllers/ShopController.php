@@ -160,6 +160,9 @@ class ShopController extends Controller
             'compare_at_price' => $item->isDiscounted() ? (float) $item->selling_price : null,
             'image_url' => $item->image_url,
             'stock' => (int) $item->effectiveQuantity(),
+            'unit_quantity' => $item->packSize(),
+            'max_purchasable_quantity' => $item->maxPurchasableQuantity(),
+            'is_smaller_unit' => $item->isSmallerUnitThanParent(),
             'is_variation' => (bool) $isVariation,
             'variations' => $pickerVariations->map(function ($v) {
                 return [
@@ -171,6 +174,9 @@ class ShopController extends Controller
                     'compare_at_price' => $v->isDiscounted() ? (float) $v->selling_price : null,
                     'image_url' => $v->image_url,
                     'stock' => (int) $v->effectiveQuantity(),
+                    'unit_quantity' => $v->packSize(),
+                    'max_purchasable_quantity' => $v->maxPurchasableQuantity(),
+                    'is_smaller_unit' => $v->isSmallerUnitThanParent(),
                     'is_variation' => (bool) $v->isVariation(),
                 ];
             })->values()->all(),

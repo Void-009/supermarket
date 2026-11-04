@@ -20,7 +20,13 @@
                 {{ ucfirst($order->status) }}
             </span>
         </td>
-        <td class="px-6 py-4 text-gray-500 whitespace-nowrap">{{ $order->created_at->format('M d, Y') }}</td>
+        <td class="px-6 py-4 text-gray-500 whitespace-nowrap">
+            <div>{{ $order->created_at->format('M d, Y') }}</div>
+            <div class="text-[11px] text-gray-400">{{ $order->created_at->format('g:i A') }}</div>
+            @if($order->processed_at)
+                <div class="text-[11px] text-gray-400">Processed {{ $order->processed_at->format('M d, g:i A') }}</div>
+            @endif
+        </td>
         <td class="px-6 py-4 text-right whitespace-nowrap">
             <a href="{{ route('admin.orders.show', $order) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors border border-emerald-200">
                 <i data-lucide="eye" class="w-3.5 h-3.5"></i> View

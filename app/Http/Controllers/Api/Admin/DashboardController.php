@@ -55,6 +55,7 @@ class DashboardController extends Controller
                 'payment_status' => $order->payment_status,
                 'payment_method' => $order->payment_method,
                 'processed_by' => $order->processor?->name,
+                'processed_at' => $order->processed_at?->toISOString(),
                 'items_count' => $order->items->sum('quantity'),
                 'created_at' => $order->created_at?->toISOString(),
             ])->values(),

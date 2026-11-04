@@ -19,7 +19,7 @@ class Order extends Model
         "delivery_method", "delivery_address", "delivery_location_id", "payment_method", "delivery_fee",
         "is_bulk_order", "delivery_fee_status",
         "status", "total_amount", "payment_status", "payment_reference", "bank_receipt_path",
-        "notes", "processed_by",
+        "notes", "processed_by", "processed_at",
     ];
 
     protected function casts(): array
@@ -28,6 +28,7 @@ class Order extends Model
             "total_amount" => "decimal:2",
             "delivery_fee" => "decimal:2",
             "is_bulk_order" => "boolean",
+            "processed_at" => "datetime",
         ];
     }
 

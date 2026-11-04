@@ -28,6 +28,7 @@ class PosSyncRequest extends FormRequest
             'items.*.promo_start_at' => ['sometimes', 'nullable', 'date'],
             'items.*.promo_end_at' => ['sometimes', 'nullable', 'date'],
             'items.*.quantity' => ['sometimes', 'numeric', 'min:0'],
+            'items.*.unit_quantity' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'items.*.inactive' => ['sometimes', 'boolean'],
             'items.*.last_modified' => ['sometimes', 'nullable', 'date'],
             'items.*.barcodes' => ['sometimes', 'array', 'max:50'],
