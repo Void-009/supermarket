@@ -149,8 +149,10 @@ function shopLiveSearch() {
                 scanText = (typeof scanText === 'string') ? scanText.trim() : '';
                 if (scanText) {
                     this.query = scanText;
+                    if (this.$refs.searchInput) this.$refs.searchInput.value = scanText;
                     this.scannerActive = false;
-                    this.handleEnter();
+                    this.open = true;
+                    this.search();
                 } else {
                     this.scannerActive = false;
                 }
@@ -301,8 +303,21 @@ function shopLiveSearch() {
                                     </template>
                                     <div class="flex-1 min-w-0">
                                         <div class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></div>
-                                        <div class="text-xs text-gray-500">₦<span x-text="Number(item.selling_price).toLocaleString(undefined, {minimumFractionDigits:2})"></span> <template x-if="item.category"><span class="text-gray-400">&middot; <span x-text="item.category"></span></span></template></div>
+                                        <div class="text-xs truncate">
+                                            <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
+                                            <span class="text-gray-300"> · </span>
+                                            <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
+                                        </div>
                                     </div>
+                                    <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
+                                    </template>
+                                    <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
+                                    </template>
+                                    <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
+                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
+                                    </template>
                                 </button>
                             </template>
                             <template x-if="!loading && results.length === 0 && query.length > 0">

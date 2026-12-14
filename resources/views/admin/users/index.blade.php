@@ -38,8 +38,82 @@
     </div>
 
     <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm table-fixed min-w-[900px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            @forelse($users as $u)
+                @php
+                    $roleColors = [
+                        'superadmin' => 'bg-purple-50 text-purple-700 border-purple-200',
+                        'admin' => 'bg-blue-50 text-blue-700 border-blue-200',
+                        'agent' => 'bg-yellow-50 text-yellow-700 border-yellow-200',
+                    ];
+                @endphp
+                <x-admin-mobile-row>
+                    <x-slot:leading>
+                        <input type="checkbox" :value="{{ $u->id }}" x-model="selectedIds" @change="allSelected = selectedIds.length === {{ $users->total() }}" class="w-4 h-4 text-emerald-500 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
+                    </x-slot:leading>
+                    <x-slot:summary>
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-gray-900 truncate">{{ $u->name }}</p>
+                                <p class="text-xs text-gray-500 truncate">{{ $u->email }}</p>
+                            </div>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 {{ $roleColors[$u->role] ?? 'bg-gray-50 text-gray-700 border-gray-200' }}">{{ ucfirst($u->role) }}</span>
+                        </div>
+                    </x-slot:summary>
+                    <x-slot:details>
+                        <p>Orders processed: <span class="text-gray-900">{{ number_format($u->processed_orders_count) }}</span></p>
+                        @if(Auth::user()->hasPermission('view_revenue'))
+                            <p>Revenue: <span class="text-gray-900">₦{{ number_format($u->total_revenue ?? 0, 2) }}</span></p>
+                        @endif
+                        <p>
+                            @if($u->is_active)
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
+                            @else
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200">Inactive</span>
+                            @endif
+                        </p>
+                        @if(!$u->isSuperadmin())
+                        <div class="flex flex-col gap-2 pt-1">
+                            <a href="{{ route('admin.users.edit', $u) }}" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Edit</a>
+                            <form method="POST" action="{{ route('admin.users.send-reset-link', $u) }}">
+                                @csrf
+                                <button type="submit" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Send reset link</button>
+                            </form>
+                            @if($u->is_active)
+                            <form method="POST" action="{{ route('admin.users.update', $u) }}">
+                                @csrf
+                                @method('PUT')
+                                <input type="hidden" name="name" value="{{ $u->name }}">
+                                <input type="hidden" name="email" value="{{ $u->email }}">
+                                <input type="hidden" name="role" value="{{ $u->role }}">
+                                <input type="hidden" name="is_active" value="0">
+                                <button type="submit" onclick="return confirm('Deactivate this user?')" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-amber-700 bg-amber-50 rounded-lg">Deactivate</button>
+                            </form>
+                            @else
+                            <form method="POST" action="{{ route('admin.users.recover', $u) }}">
+                                @csrf
+                                @method('PUT')
+                                <button type="submit" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-emerald-700 bg-emerald-50 rounded-lg">Recover account</button>
+                            </form>
+                            @endif
+                            <form method="POST" action="{{ route('admin.users.destroy', $u) }}" onsubmit="return confirm('Delete this user? This cannot be undone.')">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-red-700 bg-red-50 rounded-lg">Delete</button>
+                            </form>
+                        </div>
+                        @endif
+                    </x-slot:details>
+                </x-admin-mobile-row>
+            @empty
+                <div class="px-4 py-12 text-center">
+                    <i data-lucide="users" class="w-12 h-12 text-gray-300 mx-auto mb-3"></i>
+                    <p class="text-sm text-gray-500">No users found.</p>
+                </div>
+            @endforelse
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-4 py-3 w-10">

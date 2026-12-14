@@ -27,8 +27,47 @@
                 <p class="text-sm text-gray-400 mt-1">Create your first campaign to start offering discounts.</p>
             </div>
         @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm min-w-[800px]">
+            <div class="md:hidden divide-y divide-gray-100">
+                @foreach($campaigns as $campaign)
+                    <x-admin-mobile-row>
+                        <x-slot:summary>
+                            <div class="flex items-start justify-between gap-3">
+                                <p class="text-sm font-semibold text-gray-900 truncate">{{ $campaign->name }}</p>
+                                <span class="text-sm font-semibold text-emerald-600 shrink-0">{{ $campaign->discount_percentage }}%</span>
+                            </div>
+                        </x-slot:summary>
+                        <x-slot:details>
+                            <p>Items: <span class="text-gray-900">{{ $campaign->items_count }}</span></p>
+                            <p>
+                                @if($campaign->isCurrentlyActive())
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-green-50 text-green-700 border border-green-200">Active</span>
+                                @elseif($campaign->is_active)
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-yellow-50 text-yellow-700 border border-yellow-200">Scheduled</span>
+                                @else
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-50 text-gray-500 border border-gray-200">Inactive</span>
+                                @endif
+                            </p>
+                            @if($campaign->starts_at)
+                                <p>Start: <span class="text-gray-900">{{ $campaign->starts_at->format('M j, Y') }}</span></p>
+                            @endif
+                            @if($campaign->ends_at)
+                                <p>End: <span class="text-gray-900">{{ $campaign->ends_at->format('M j, Y') }}</span></p>
+                            @endif
+                            <p>Notified: <span class="text-gray-900">{{ $campaign->notified_at ? $campaign->notified_at->diffForHumans() : 'Never' }}</span></p>
+                            <div class="flex flex-wrap gap-2 pt-1">
+                                <a href="{{ route('admin.discount-campaigns.show', $campaign) }}" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg">View</a>
+                                <a href="{{ route('admin.discount-campaigns.edit', $campaign) }}" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Edit</a>
+                                <form method="POST" action="{{ route('admin.discount-campaigns.destroy', $campaign) }}" onsubmit="return confirm('Delete this campaign?')">
+                                    @csrf @method('DELETE')
+                                    <button class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg">Delete</button>
+                                </form>
+                            </div>
+                        </x-slot:details>
+                    </x-admin-mobile-row>
+                @endforeach
+            </div>
+            <div class="hidden md:block overflow-x-auto">
+                <table class="w-full text-sm">
                     <thead>
                         <tr class="bg-gray-50 border-b border-gray-100">
                             <th class="text-left px-6 py-3 font-semibold text-gray-600">Name</th>

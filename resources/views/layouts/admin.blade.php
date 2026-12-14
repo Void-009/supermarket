@@ -81,7 +81,25 @@
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        .table-responsive table { min-width: 700px; }
+        .table-responsive table { width: 100%; }
+        @media (max-width: 1023px) {
+            .phone-drawer { width: 4.25rem !important; overflow: visible; }
+            .phone-drawer .drawer-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+            .phone-drawer .drawer-item { justify-content: center; gap: 0; padding-left: 0.35rem; padding-right: 0.35rem; }
+            .phone-drawer .drawer-label,
+            .phone-drawer .drawer-hide {
+                position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+                overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+            }
+            .drawer-tip {
+                position: fixed; z-index: 1000; transform: translateY(-50%);
+                padding: 0.35rem 0.7rem; border-radius: 0.65rem;
+                background: #0f172a; color: #fff; font-size: 0.8125rem; font-weight: 600;
+                line-height: 1.2; white-space: nowrap; pointer-events: none;
+                box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35); border: 1px solid rgba(255,255,255,0.1);
+            }
+            .drawer-tip[hidden] { display: none !important; }
+        }
     </style>
 </head>
 <body class="bg-slate-100 text-gray-900 antialiased min-h-screen" x-data="{ sidebarOpen: false }">
@@ -190,103 +208,104 @@
         {{-- Mobile Sidebar Overlay --}}
         <div x-show="sidebarOpen" x-cloak x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0" class="fixed inset-0 z-[100] lg:hidden" style="display:none;">
             <div class="absolute inset-0 bg-black/50" @click="sidebarOpen = false"></div>
-            <div class="absolute inset-y-0 left-0 w-72 bg-slate-900 shadow-2xl overflow-y-auto" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full">
-                <div class="flex items-center justify-between px-6 h-20 border-b border-white/10">
-                    <div class="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-xl">
-                        <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="Logo" class="w-8 h-8 rounded-lg object-cover border border-emerald-400">
-                        <span class="text-lg font-extrabold text-white" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
-                    </div>
-                    <button @click="sidebarOpen = false" class="p-2 text-gray-400 hover:text-white">
+            <div class="phone-drawer absolute inset-y-0 left-0 w-72 bg-slate-900 shadow-2xl flex flex-col" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full">
+                <div class="flex flex-col items-center gap-1 py-2 border-b border-white/10">
+                    <a href="{{ route('admin.dashboard') }}" class="drawer-item flex items-center justify-center p-1">
+                        <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="" class="w-8 h-8 rounded-lg object-cover border border-emerald-400">
+                        <span class="drawer-label">M-DELIGHT</span>
+                    </a>
+                    <button type="button" @click="sidebarOpen = false" class="drawer-item flex items-center justify-center p-2 text-gray-400 hover:text-white">
                         <i data-lucide="x" class="w-5 h-5"></i>
+                        <span class="drawer-label">Close</span>
                     </button>
                 </div>
-                <nav class="px-4 py-6 space-y-1 overflow-y-auto hide-scrollbar">
-                    <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.dashboard') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="layout-dashboard" class="w-5 h-5"></i> Dashboard
+                <nav class="drawer-scroll px-1.5 py-2 space-y-1 hide-scrollbar">
+                    <a href="{{ route('admin.dashboard') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.dashboard') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="layout-dashboard" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Dashboard</span>
                     </a>
                     @if(Auth::user()->hasPermission('modify_items'))
-                    <a href="{{ route('admin.items.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.items.*') && !request()->routeIs('admin.items.reviews*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="package" class="w-5 h-5"></i> Items
+                    <a href="{{ route('admin.items.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.items.*') && !request()->routeIs('admin.items.reviews*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="package" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Items</span>
                     </a>
-                    <a href="{{ route('admin.items.reviews') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.items.reviews*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="clipboard-check" class="w-5 h-5"></i> Item Reviews
+                    <a href="{{ route('admin.items.reviews') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.items.reviews*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="clipboard-check" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Item Reviews</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('manage_categories'))
-                    <a href="{{ route('admin.categories.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.categories.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="grid-3x3" class="w-5 h-5"></i> Categories
+                    <a href="{{ route('admin.categories.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.categories.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="grid-3x3" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Categories</span>
                     </a>
-                    <a href="{{ route('admin.slideshow-images.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.slideshow-images.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="images" class="w-5 h-5"></i> Shop Slideshow
+                    <a href="{{ route('admin.slideshow-images.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.slideshow-images.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="images" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Shop Slideshow</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('process_orders'))
-                    <a href="{{ route('admin.orders.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.orders.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="receipt" class="w-5 h-5"></i> Orders
+                    <a href="{{ route('admin.orders.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.orders.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="receipt" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Orders</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('view_revenue'))
-                    <a href="{{ route('admin.revenue.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.revenue.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="banknote" class="w-5 h-5"></i> Revenue
+                    <a href="{{ route('admin.revenue.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.revenue.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="banknote" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Revenue</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('manage_delivery_locations'))
-                    <a href="{{ route('admin.delivery-locations.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.delivery-locations.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="map-pin" class="w-5 h-5"></i> Delivery Locations
+                    <a href="{{ route('admin.delivery-locations.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.delivery-locations.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="map-pin" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Delivery Locations</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('manage_payment_settings'))
-                    <a href="{{ route('admin.payment-settings.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.payment-settings.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="settings" class="w-5 h-5"></i> Payment Settings
+                    <a href="{{ route('admin.payment-settings.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.payment-settings.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="settings" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Payment Settings</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('manage_bank_accounts'))
-                    <a href="{{ route('admin.bank-accounts.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.bank-accounts.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="landmark" class="w-5 h-5"></i> Bank Accounts
+                    <a href="{{ route('admin.bank-accounts.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.bank-accounts.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="landmark" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Bank Accounts</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('manage_complaints'))
-                    <a href="{{ route('admin.complaints.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.complaints.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="message-circle" class="w-5 h-5"></i> Complaints
+                    <a href="{{ route('admin.complaints.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.complaints.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="message-circle" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Complaints</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('view_sync'))
-                    <a href="{{ route('admin.sync.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.sync.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="refresh-cw" class="w-5 h-5"></i> Sync
+                    <a href="{{ route('admin.sync.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.sync.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="refresh-cw" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Sync</span>
                     </a>
-                    <a href="{{ route('admin.pos-sync.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.pos-sync.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="radio" class="w-5 h-5"></i> POS Sync
+                    <a href="{{ route('admin.pos-sync.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.pos-sync.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="radio" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">POS Sync</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('manage_discounts'))
-                    <a href="{{ route('admin.discount-campaigns.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.discount-campaigns.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="tag" class="w-5 h-5"></i> Discount Campaigns
+                    <a href="{{ route('admin.discount-campaigns.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.discount-campaigns.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="tag" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Discount Campaigns</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('manage_chat'))
-                    <a href="{{ route('admin.chat.quick-responses') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.chat.quick-responses*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="zap" class="w-5 h-5"></i> Quick Responses
+                    <a href="{{ route('admin.chat.quick-responses') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.chat.quick-responses*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="zap" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Quick Responses</span>
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('manage_users'))
-                    <a href="{{ route('admin.users.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.users.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="users" class="w-5 h-5"></i> Users
+                    <a href="{{ route('admin.users.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.users.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="users" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Users</span>
                     </a>
                     @endif
-                    <a href="{{ route('admin.profile') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.profile') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
-                        <i data-lucide="user-circle" class="w-5 h-5"></i> Profile
+                    <a href="{{ route('admin.profile') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.profile') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="user-circle" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Profile</span>
                     </a>
                 </nav>
-                <div class="px-4 py-4 border-t border-white/10">
-                    <a href="{{ route('home') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-400 hover:bg-white/10 hover:text-white rounded-xl transition-colors bg-white/5">
-                        <i data-lucide="external-link" class="w-5 h-5"></i> View Store
+                <div class="px-1.5 py-2 border-t border-white/10">
+                    <a href="{{ route('home') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-gray-400 hover:bg-white/10 hover:text-white rounded-xl transition-colors">
+                        <i data-lucide="external-link" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">View Store</span>
                     </a>
                 </div>
             </div>
         </div>
 
         {{-- Main Content Area --}}
-        <div class="flex-1 w-full lg:ml-64 flex flex-col min-h-screen">
+        <div class="flex-1 w-full min-w-0 lg:ml-64 flex flex-col min-h-screen">
 
             {{-- Top Header Bar --}}
             <header class="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm">
@@ -369,16 +388,20 @@
                                                 </template>
                                                 <div class="flex-1 min-w-0">
                                                     <div class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></div>
-                                                    <div class="text-xs text-gray-500">₦<span x-text="Number(item.selling_price).toLocaleString(undefined, {minimumFractionDigits:2})"></span></div>
+                                                    <div class="text-xs truncate">
+                                                        <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
+                                                        <span class="text-gray-300"> · </span>
+                                                        <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
+                                                    </div>
                                                 </div>
-                                                <template x-if="item.stock_status === 'in_stock' || item.quantity > 0">
-                                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex-shrink-0">In Stock</span>
+                                                <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
+                                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex-shrink-0">Low</span>
                                                 </template>
-                                                <template x-if="item.stock_status === 'out_of_stock' || (item.quantity <= 0 && item.stock_status !== 'low_stock')">
+                                                <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
                                                     <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 flex-shrink-0">Out</span>
                                                 </template>
-                                                <template x-if="item.stock_status === 'low_stock'">
-                                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex-shrink-0">Low</span>
+                                                <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
+                                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex-shrink-0">In Stock</span>
                                                 </template>
                                             </button>
                                         </template>
@@ -588,8 +611,10 @@
                         scanText = (typeof scanText === 'string') ? scanText.trim() : '';
                         if (scanText) {
                             this.query = scanText;
+                            if (this.$refs.searchInput) this.$refs.searchInput.value = scanText;
                             this.scannerActive = false;
-                            this.handleEnter();
+                            this.open = true;
+                            this.search();
                         } else {
                             this.scannerActive = false;
                         }
@@ -647,5 +672,49 @@
     @can('manage_chat')
         <x-admin-chat-widget />
     @endcan
+    <div id="drawer-tip" class="drawer-tip" hidden></div>
+    <script>
+        (function () {
+            var tip = document.getElementById('drawer-tip');
+            if (!tip) return;
+            function itemFrom(e) {
+                return e.target && e.target.closest ? e.target.closest('.drawer-item') : null;
+            }
+            function show(item) {
+                var label = item.querySelector('.drawer-label');
+                var text = (label ? label.textContent : '').replace(/\s+/g, ' ').trim();
+                if (!text) { tip.hidden = true; return; }
+                var r = item.getBoundingClientRect();
+                if (r.width < 2) { tip.hidden = true; return; }
+                tip.textContent = text;
+                tip.hidden = false;
+                tip.style.top = (r.top + r.height / 2) + 'px';
+                tip.style.left = (r.right + 10) + 'px';
+            }
+            function hide() { tip.hidden = true; }
+            document.addEventListener('pointerover', function (e) {
+                var item = itemFrom(e);
+                if (item) show(item);
+            });
+            document.addEventListener('pointerout', function (e) {
+                var item = itemFrom(e);
+                if (!item) return;
+                if (e.relatedTarget && item.contains(e.relatedTarget)) return;
+                hide();
+            });
+            document.addEventListener('pointerdown', function (e) {
+                var item = itemFrom(e);
+                if (item) show(item);
+            });
+            document.addEventListener('pointerup', function (e) {
+                if (e.pointerType === 'touch') hide();
+            });
+            document.addEventListener('pointercancel', hide);
+            document.addEventListener('click', function (e) {
+                var item = itemFrom(e);
+                if (item && item.tagName === 'BUTTON') hide();
+            });
+        })();
+    </script>
 </body>
 </html>

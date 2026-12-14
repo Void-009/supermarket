@@ -81,8 +81,21 @@
                             </template>
                             <div class="flex-1 min-w-0">
                                 <p class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></p>
-                                <p class="text-xs text-gray-400 truncate" x-text="item.category"></p>
+                                <p class="text-xs truncate">
+                                    <span class="text-gray-400" x-text="item.category || 'Uncategorized'"></span>
+                                    <span class="text-gray-300"> · </span>
+                                    <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
+                                </p>
                             </div>
+                            <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
+                            </template>
+                            <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
+                            </template>
+                            <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
+                            </template>
                             <div class="text-right shrink-0">
                                 <template x-if="item.discount_price">
                                     <div>

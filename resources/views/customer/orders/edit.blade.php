@@ -66,18 +66,24 @@
                 <div x-show="results.length > 0" x-cloak class="mt-3 space-y-2 max-h-72 overflow-y-auto">
                     <template x-for="result in results" :key="result.id">
                         <div class="flex items-center gap-3 p-3 bg-white border border-gray-200 rounded-xl cursor-pointer hover:bg-gray-50"
-                             @click="add(result)"
-                             :class="{ 'opacity-50': result.stock < 1 }">
+                             @click="add(result)">
                             <div class="min-w-0 flex-1">
                                 <p class="text-sm font-semibold text-gray-900 truncate" x-text="result.display_name"></p>
-                                <p class="text-xs text-gray-500">
-                                    <span x-text="money(result.price)"></span>
-                                    <span class="text-gray-400">&middot;</span>
-                                    <span x-text="result.stock > 0
-                                        ? `${result.stock} {{ __('messages.in_stock') }}`
-                                        : `@js(__('messages.out_of_stock'))`"></span>
+                                <p class="text-xs truncate">
+                                    <span class="text-emerald-600" x-text="result.category || 'Uncategorized'"></span>
+                                    <span class="text-gray-300"> · </span>
+                                    <span class="font-medium" :class="Number(result.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(result.stock || 0).toLocaleString() + ' in stock'"></span>
                                 </p>
                             </div>
+                            <template x-if="result.stock_status === 'low_stock' && Number(result.stock || 0) > 0">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
+                            </template>
+                            <template x-if="result.stock_status === 'out_of_stock' || Number(result.stock || 0) <= 0">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
+                            </template>
+                            <template x-if="result.stock_status !== 'low_stock' && result.stock_status !== 'out_of_stock' && Number(result.stock || 0) > 0">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
+                            </template>
                         </div>
                     </template>
                 </div>
@@ -430,7 +436,9 @@ function orderEdit(initialLines, locations) {
                             name: item.name,
                             display_name: item.display_name || item.name,
                             price: item.discount_price || item.selling_price,
+                            category: item.category || '',
                             stock: item.stock || 0,
+                            stock_status: item.stock_status || '',
                             is_bulky: !!item.is_bulky
                         };
                     }).filter(function (item) {

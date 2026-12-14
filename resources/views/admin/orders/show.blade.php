@@ -178,8 +178,34 @@
                         </button>
                     </div>
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-sm min-w-[480px]">
+                <div class="md:hidden divide-y divide-gray-100">
+                    @foreach($order->items as $orderItem)
+                        @php $picked = !is_null($orderItem->picked_at); @endphp
+                        <article data-pick-row="{{ $orderItem->id }}" class="px-4 py-3 {{ $picked ? 'opacity-50' : '' }}">
+                            <div class="flex items-start gap-3">
+                                <input type="checkbox" data-order-item="{{ $orderItem->id }}" class="mt-1 w-4 h-4 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500 cursor-pointer"
+                                    {{ $picked ? 'checked' : '' }}
+                                    onchange="togglePick({{ $orderItem->id }}, this)">
+                                <button type="button" class="js-view-image shrink-0 w-12 h-12 bg-gray-50 rounded-lg overflow-hidden border border-gray-100" data-src="{{ $orderItem->item && $orderItem->item->image_url ? asset('storage/' . $orderItem->item->image_url) : '' }}" data-name="{{ $orderItem->item->name ?? 'Deleted Item' }}" data-qty="{{ $orderItem->quantity }}" data-price="{{ number_format($orderItem->price_at_order, 2) }}" data-total="{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}" data-item-id="{{ $orderItem->item->pos_item_id ?? '' }}" data-stock="{{ $orderItem->item ? $orderItem->item->effectiveQuantity() : '' }}">
+                                    @if($orderItem->item && $orderItem->item->image_url)
+                                        <img src="{{ asset('storage/' . $orderItem->item->image_url) }}" alt="" class="w-full h-full object-cover">
+                                    @else
+                                        <span class="w-full h-full flex items-center justify-center bg-gradient-to-br from-emerald-50 to-emerald-100">
+                                            <i data-lucide="image" class="w-4 h-4 text-emerald-300"></i>
+                                        </span>
+                                    @endif
+                                </button>
+                                <div class="min-w-0 flex-1">
+                                    <button type="button" class="js-pick-target js-view-image font-medium text-gray-900 break-words text-left hover:text-emerald-600 hover:underline {{ $picked ? 'line-through' : '' }}" data-src="{{ $orderItem->item && $orderItem->item->image_url ? asset('storage/' . $orderItem->item->image_url) : '' }}" data-name="{{ $orderItem->item->name ?? 'Deleted Item' }}" data-qty="{{ $orderItem->quantity }}" data-price="{{ number_format($orderItem->price_at_order, 2) }}" data-total="{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}" data-item-id="{{ $orderItem->item->pos_item_id ?? '' }}" data-stock="{{ $orderItem->item ? $orderItem->item->effectiveQuantity() : '' }}">{{ $orderItem->item->name ?? 'Deleted Item' }}</button>
+                                    <p class="text-sm text-gray-500">Qty {{ $orderItem->quantity }} · <span class="js-pick-target font-medium text-gray-900 {{ $picked ? 'line-through' : '' }}">₦{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}</span></p>
+                                    <p class="text-xs text-gray-400 mt-1">Unit ₦{{ number_format($orderItem->price_at_order, 2) }}</p>
+                                </div>
+                            </div>
+                        </article>
+                    @endforeach
+                </div>
+                <div class="hidden md:block overflow-x-auto">
+                    <table class="w-full text-sm">
                         <thead>
                             <tr class="border-b border-gray-100">
                                 <th class="px-6 py-3 text-left font-medium text-gray-500">Item</th>
@@ -192,10 +218,10 @@
                         <tbody class="divide-y divide-gray-50">
                             @foreach($order->items as $orderItem)
                             @php $picked = !is_null($orderItem->picked_at); @endphp
-                            <tr class="hover:bg-gray-50/50 {{ $picked ? 'opacity-50' : '' }}" id="row-{{ $orderItem->id }}">
+                            <tr data-pick-row="{{ $orderItem->id }}" class="hover:bg-gray-50/50 {{ $picked ? 'opacity-50' : '' }}" id="row-{{ $orderItem->id }}">
                                 <td class="px-6 py-4">
                                     <div class="flex items-center gap-3">
-                                        <div class="shrink-0 w-12 h-12 bg-gray-50 rounded-lg overflow-hidden border border-gray-100 js-view-image cursor-pointer" data-src="{{ $orderItem->item && $orderItem->item->image_url ? asset('storage/' . $orderItem->item->image_url) : '' }}" data-name="{{ $orderItem->item->name ?? 'Deleted Item' }}" data-qty="{{ $orderItem->quantity }}" data-price="{{ number_format($orderItem->price_at_order, 2) }}" data-total="{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}">
+                                        <div class="shrink-0 w-12 h-12 bg-gray-50 rounded-lg overflow-hidden border border-gray-100 js-view-image cursor-pointer" data-src="{{ $orderItem->item && $orderItem->item->image_url ? asset('storage/' . $orderItem->item->image_url) : '' }}" data-name="{{ $orderItem->item->name ?? 'Deleted Item' }}" data-qty="{{ $orderItem->quantity }}" data-price="{{ number_format($orderItem->price_at_order, 2) }}" data-total="{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}" data-item-id="{{ $orderItem->item->pos_item_id ?? '' }}" data-stock="{{ $orderItem->item ? $orderItem->item->effectiveQuantity() : '' }}">
                                             @if($orderItem->item && $orderItem->item->image_url)
                                                 <img src="{{ asset('storage/' . $orderItem->item->image_url) }}" alt="{{ $orderItem->item->name }}" class="w-full h-full object-cover">
                                             @else
@@ -204,7 +230,7 @@
                                                 </div>
                                             @endif
                                         </div>
-                                        <button type="button" class="js-pick-target js-view-image font-medium text-gray-900 break-words text-left hover:text-emerald-600 hover:underline {{ $picked ? 'line-through' : '' }}" data-src="{{ $orderItem->item && $orderItem->item->image_url ? asset('storage/' . $orderItem->item->image_url) : '' }}" data-name="{{ $orderItem->item->name ?? 'Deleted Item' }}" data-qty="{{ $orderItem->quantity }}" data-price="{{ number_format($orderItem->price_at_order, 2) }}" data-total="{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}">
+                                        <button type="button" class="js-pick-target js-view-image font-medium text-gray-900 break-words text-left hover:text-emerald-600 hover:underline {{ $picked ? 'line-through' : '' }}" data-src="{{ $orderItem->item && $orderItem->item->image_url ? asset('storage/' . $orderItem->item->image_url) : '' }}" data-name="{{ $orderItem->item->name ?? 'Deleted Item' }}" data-qty="{{ $orderItem->quantity }}" data-price="{{ number_format($orderItem->price_at_order, 2) }}" data-total="{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}" data-item-id="{{ $orderItem->item->pos_item_id ?? '' }}" data-stock="{{ $orderItem->item ? $orderItem->item->effectiveQuantity() : '' }}">
                                             {{ $orderItem->item->name ?? 'Deleted Item' }}
                                         </button>
                                     </div>
@@ -472,17 +498,17 @@
                 <input type="checkbox" data-order-item="{{ $orderItem->id }}" class="w-5 h-5 text-emerald-600 rounded border-gray-300 focus:ring-emerald-500 cursor-pointer shrink-0"
                     {{ $picked ? 'checked' : '' }}
                     onchange="togglePick({{ $orderItem->id }}, this)">
-                <div class="shrink-0 w-14 h-14 bg-gray-50 rounded-lg overflow-hidden border border-gray-100">
+                <button type="button" class="js-view-image shrink-0 w-14 h-14 bg-gray-50 rounded-lg overflow-hidden border border-gray-100" data-src="{{ $orderItem->item && $orderItem->item->image_url ? asset('storage/' . $orderItem->item->image_url) : '' }}" data-name="{{ $orderItem->item->name ?? 'Deleted Item' }}" data-qty="{{ $orderItem->quantity }}" data-price="{{ number_format($orderItem->price_at_order, 2) }}" data-total="{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}" data-item-id="{{ $orderItem->item->pos_item_id ?? '' }}" data-stock="{{ $orderItem->item ? $orderItem->item->effectiveQuantity() : '' }}">
                     @if($orderItem->item && $orderItem->item->image_url)
-                        <img src="{{ asset('storage/' . $orderItem->item->image_url) }}" alt="{{ $orderItem->item->name }}" class="w-full h-full object-cover">
+                        <img src="{{ asset('storage/' . $orderItem->item->image_url) }}" alt="" class="w-full h-full object-cover">
                     @else
-                        <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-emerald-50 to-emerald-100">
+                        <span class="w-full h-full flex items-center justify-center bg-gradient-to-br from-emerald-50 to-emerald-100">
                             <i data-lucide="image" class="w-5 h-5 text-emerald-300"></i>
-                        </div>
+                        </span>
                     @endif
-                </div>
+                </button>
                 <div class="flex-1 min-w-0">
-                    <p class="js-pick-target text-sm font-medium text-gray-900 {{ $picked ? 'line-through' : '' }}">{{ $orderItem->item->name ?? 'Deleted Item' }}</p>
+                    <button type="button" class="js-pick-target js-view-image text-sm font-medium text-gray-900 text-left hover:text-emerald-600 hover:underline {{ $picked ? 'line-through' : '' }}" data-src="{{ $orderItem->item && $orderItem->item->image_url ? asset('storage/' . $orderItem->item->image_url) : '' }}" data-name="{{ $orderItem->item->name ?? 'Deleted Item' }}" data-qty="{{ $orderItem->quantity }}" data-price="{{ number_format($orderItem->price_at_order, 2) }}" data-total="{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}" data-item-id="{{ $orderItem->item->pos_item_id ?? '' }}" data-stock="{{ $orderItem->item ? $orderItem->item->effectiveQuantity() : '' }}">{{ $orderItem->item->name ?? 'Deleted Item' }}</button>
                     <p class="text-xs text-gray-400">Qty: {{ $orderItem->quantity }} &times; ₦{{ number_format($orderItem->price_at_order, 2) }}</p>
                 </div>
                 <span class="js-pick-target text-sm font-semibold text-gray-900 shrink-0 {{ $picked ? 'line-through' : '' }}">₦{{ number_format($orderItem->price_at_order * $orderItem->quantity, 2) }}</span>
@@ -497,30 +523,46 @@
 </div>
 
 {{-- Item Image Modal --}}
-<div id="item-image-modal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onclick="if(event.target===this) this.classList.add('hidden')">
-    <div class="bg-white rounded-2xl p-4 max-w-lg w-full" onclick="event.stopPropagation()">
-        <h3 id="item-image-title" class="text-base font-semibold text-gray-900 mb-3" style="font-family:'Poppins',sans-serif;"></h3>
-        <div id="item-image-wrap" class="w-full rounded-xl border border-gray-100 overflow-hidden bg-gray-50 flex items-center justify-center min-h-[200px]">
-            <img id="item-image-preview" src="" alt="" class="w-full object-cover">
-            <div id="item-image-empty" class="hidden w-full h-48 flex items-center justify-center text-gray-300">
-                <i data-lucide="image" class="w-12 h-12"></i>
+<style>
+    #item-image-modal { align-items: center; justify-content: center; padding: 1.25rem; }
+    #item-image-card { width: min(26rem, calc(100vw - 2.5rem)); max-height: 82dvh; border-radius: 1rem; }
+</style>
+<div id="item-image-modal" class="hidden fixed inset-0 bg-black/70 flex" style="z-index: 200;" onclick="if(event.target===this) this.classList.add('hidden')">
+    <div id="item-image-card" class="bg-white overflow-y-auto" onclick="event.stopPropagation()">
+        <div class="p-4">
+            <h3 id="item-image-title" class="text-base font-semibold text-gray-900 mb-3 break-words" style="font-family:'Poppins',sans-serif;"></h3>
+            <div id="item-image-wrap" class="w-full rounded-xl border border-gray-100 overflow-hidden bg-gray-50 flex items-center justify-center">
+                <img id="item-image-preview" src="" alt="" class="hidden w-full object-contain bg-gray-50" style="max-height: 42vh;">
+                <div id="item-image-empty" class="hidden w-full items-center justify-center text-gray-300" style="height: 8rem;">
+                    <i data-lucide="image" class="w-10 h-10"></i>
+                </div>
             </div>
+            <dl class="mt-3 grid grid-cols-2 gap-2 text-center">
+                <div class="bg-gray-50 rounded-lg py-2 px-1">
+                    <dt class="text-[10px] uppercase tracking-wide text-gray-400">Item ID</dt>
+                    <dd id="item-info-id" class="text-sm font-semibold text-gray-900 break-all"></dd>
+                </div>
+                <div class="bg-gray-50 rounded-lg py-2 px-1">
+                    <dt class="text-[10px] uppercase tracking-wide text-gray-400">In stock</dt>
+                    <dd id="item-info-stock" class="text-sm font-semibold text-gray-900"></dd>
+                </div>
+            </dl>
+            <dl class="mt-2 grid grid-cols-3 gap-2 text-center">
+                <div class="bg-gray-50 rounded-lg py-2 px-1">
+                    <dt class="text-[10px] uppercase tracking-wide text-gray-400">Qty</dt>
+                    <dd id="item-info-qty" class="text-sm font-semibold text-gray-900"></dd>
+                </div>
+                <div class="bg-gray-50 rounded-lg py-2 px-1">
+                    <dt class="text-[10px] uppercase tracking-wide text-gray-400">Unit Price</dt>
+                    <dd id="item-info-price" class="text-sm font-semibold text-gray-900"></dd>
+                </div>
+                <div class="bg-gray-50 rounded-lg py-2 px-1">
+                    <dt class="text-[10px] uppercase tracking-wide text-gray-400">Total</dt>
+                    <dd id="item-info-total" class="text-sm font-semibold text-gray-900"></dd>
+                </div>
+            </dl>
+            <button type="button" onclick="document.getElementById('item-image-modal').classList.add('hidden')" class="mt-3 w-full px-4 py-2.5 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors">Close</button>
         </div>
-        <dl class="mt-4 grid grid-cols-3 gap-2 text-center">
-            <div class="bg-gray-50 rounded-lg py-2">
-                <dt class="text-[10px] uppercase tracking-wide text-gray-400">Qty</dt>
-                <dd id="item-info-qty" class="text-sm font-semibold text-gray-900"></dd>
-            </div>
-            <div class="bg-gray-50 rounded-lg py-2">
-                <dt class="text-[10px] uppercase tracking-wide text-gray-400">Unit Price</dt>
-                <dd id="item-info-price" class="text-sm font-semibold text-gray-900"></dd>
-            </div>
-            <div class="bg-gray-50 rounded-lg py-2">
-                <dt class="text-[10px] uppercase tracking-wide text-gray-400">Total</dt>
-                <dd id="item-info-total" class="text-sm font-semibold text-gray-900"></dd>
-            </div>
-        </dl>
-        <button type="button" onclick="document.getElementById('item-image-modal').classList.add('hidden')" class="mt-4 w-full px-4 py-2 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors">Close</button>
     </div>
 </div>
 
@@ -529,20 +571,22 @@
         if (typeof lucide !== 'undefined') lucide.createIcons();
     });
 
-    function openItemImage(src, name, qty, price, total) {
+    function openItemImage(src, name, qty, price, total, itemId, stock) {
         const img = document.getElementById('item-image-preview');
         const empty = document.getElementById('item-image-empty');
         document.getElementById('item-image-title').textContent = name || '';
         document.getElementById('item-info-qty').textContent = qty || '';
         document.getElementById('item-info-price').textContent = price ? '₦' + price : '';
         document.getElementById('item-info-total').textContent = total ? '₦' + total : '';
+        document.getElementById('item-info-id').textContent = itemId || '—';
+        document.getElementById('item-info-stock').textContent = (stock === undefined || stock === '') ? '—' : stock;
         if (src) {
             img.src = src;
             img.classList.remove('hidden');
             empty.classList.add('hidden');
             empty.classList.remove('flex');
         } else {
-            img.src = '';
+            img.removeAttribute('src');
             img.classList.add('hidden');
             empty.classList.remove('hidden');
             empty.classList.add('flex');
@@ -554,7 +598,15 @@
     document.addEventListener('click', function (e) {
         const el = e.target.closest('.js-view-image');
         if (!el) return;
-        openItemImage(el.dataset.src, el.dataset.name, el.dataset.qty, el.dataset.price, el.dataset.total);
+        e.preventDefault();
+        openItemImage(el.dataset.src, el.dataset.name, el.dataset.qty, el.dataset.price, el.dataset.total, el.dataset.itemId, el.dataset.stock);
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            const modal = document.getElementById('item-image-modal');
+            if (modal) modal.classList.add('hidden');
+        }
     });
 
     function togglePick(orderItemId, checkbox) {
@@ -588,14 +640,12 @@
             cb.checked = picked;
         });
 
-        // Main table row
-        const row = document.getElementById('row-' + orderItemId);
-        if (row) {
+        document.querySelectorAll('[data-pick-row="' + orderItemId + '"]').forEach(function (row) {
             row.classList.toggle('opacity-50', picked);
             row.querySelectorAll('.js-pick-target').forEach(function (el) {
                 el.classList.toggle('line-through', picked);
             });
-        }
+        });
 
         // Picking modal row
         const pickRow = document.getElementById('pick-row-' + orderItemId);

@@ -761,6 +761,35 @@ class VariationAliasTest extends TestCase
         $this->assertNotNull($till->fresh()->pos_missing_since);
     }
 
+    public function test_reconcile_keeps_a_parent_when_only_its_pack_is_listed(): void
+    {
+        $catalog = $this->seedTillCatalog();
+
+        $parent = $this->makeItem([
+            'pos_item_id' => '1001',
+            'name' => 'Uncle Nath Roll',
+            'last_synced_at' => now()->subHour(),
+        ]);
+        $pack = $this->makeItem([
+            'pos_item_id' => '1001@3923',
+            'parent_item_number' => '1001',
+            'name' => 'Uncle Nath Roll (10)',
+            'last_synced_at' => now()->subHour(),
+        ]);
+
+        $result = $this->service->reconcileCatalog(
+            array_merge($catalog, ['1001@3923']),
+            [],
+            now()
+        );
+
+        $this->assertSame(0, $result['missing_products']);
+        $this->assertNull($parent->fresh()->pos_missing_since);
+        $this->assertNull($pack->fresh()->pos_missing_since);
+        $this->assertTrue((bool) $parent->fresh()->is_visible_online);
+        $this->assertTrue((bool) $pack->fresh()->is_visible_online);
+    }
+
     public function test_reconcile_does_not_fake_a_sync_timestamp(): void
     {
         $catalog = $this->seedTillCatalog();

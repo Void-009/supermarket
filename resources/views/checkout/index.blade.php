@@ -27,8 +27,9 @@
     </div>
 @endif
 
+    <div class="checkout-fit-root max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 lg:py-12">
     {{-- Page Header --}}
-    <div class="mb-4 lg:mb-8">
+    <div class="hidden lg:block mb-2 lg:mb-8">
         <nav class="hidden lg:flex items-center gap-2 text-sm text-gray-500 mb-0 lg:mb-4">
             <a href="{{ route('home') }}" class="hover:text-emerald-600 transition-colors">{{ __('messages.home') }}</a>
             <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
@@ -36,7 +37,7 @@
             <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
             <span class="text-gray-900 font-medium">{{ __('messages.checkout') }}</span>
         </nav>
-        <h1 class="text-2xl lg:text-4xl font-extrabold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.checkout') }}</h1>
+        <h1 class="hidden lg:block text-lg lg:text-4xl font-extrabold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.checkout') }}</h1>
     </div>
 
     {{-- Progress Steps (Desktop) --}}
@@ -80,102 +81,52 @@
         </div>
     @else
 
-        <form action="{{ route('checkout.place') }}" method="POST" enctype="multipart/form-data" x-data="checkoutPage()" @submit.prevent="submitOrder" novalidate class="flex flex-col lg:flex-row gap-8 pb-24 lg:pb-0">
+        <form action="{{ route('checkout.place') }}" method="POST" enctype="multipart/form-data" x-data="checkoutPage()" @submit.prevent="submitOrder" novalidate class="checkout-form flex flex-col lg:flex-row gap-2 lg:gap-8">
             @csrf
 
-            {{-- Mobile Stepper --}}
-            <div class="lg:hidden mb-3">
-                <div class="flex items-center gap-1.5">
-                    <template x-for="i in [1, 2, 3]" :key="i">
-                        <div class="flex-1 h-1.5 rounded-full transition-colors duration-300" :class="i <= step ? 'bg-emerald-500' : 'bg-gray-200'"></div>
-                    </template>
-                </div>
-                <div class="flex items-center justify-between gap-3 mt-2.5">
-                    <p class="text-xs font-bold text-emerald-600 truncate" x-text="steps[step - 1].label"></p>
-                    <p class="text-[11px] font-medium text-gray-400 shrink-0" x-text="step + ' / 3'"></p>
-                </div>
-            </div>
+            {{-- Left: Checkout Form. One page on every screen size. --}}
+            <div class="checkout-fields flex-1 min-h-0 lg:w-[60%]">
 
-            {{-- Left: Checkout Form --}}
-            <div class="flex-1 lg:w-[60%]">
+                <div class="space-y-1.5 lg:space-y-6">
 
-                {{-- Slide deck: on mobile one slide is shown at a time, on desktop all stack --}}
-                {{-- touch-action must live in the :style binding: Alpine replaces the whole
-                     inline style (cssText) when a :style value is a string. --}}
-                <div x-ref="deck" class="relative overflow-hidden scroll-mt-28"
-                     :style="'touch-action: pan-y; ' + (isMobile ? 'height:' + deckHeight + 'px;' : '')"
-                     @touchstart.passive="startSwipe($event)"
-                     @touchend.passive="endSwipe($event)">
-
-                {{-- Slide 1: Contact Information --}}
-                <div x-ref="slide1" :class="slideCls(1)">
-                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 lg:p-6">
-                    <div class="flex items-center gap-3 mb-4 lg:mb-6">
-                        <div class="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center">
+                {{-- Contact Information --}}
+                <div>
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-3 lg:p-6">
+                    <button type="button" class="checkout-contact-toggle flex items-center gap-2 w-full text-left" x-show="deliveryMethod === 'delivery'" x-cloak @click="contactOpen = !contactOpen" :aria-expanded="contactOpen">
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-[13px] font-semibold text-gray-900 truncate" x-text="contactTitle"></span>
+                            <span class="block text-[11px] text-gray-500 truncate" x-show="contactLine" x-text="contactLine"></span>
+                        </span>
+                        <svg class="w-4 h-4 text-gray-500 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" :style="contactOpen ? 'transform: rotate(180deg)' : ''"><path d="M5.4 7.5a1 1 0 0 1 1.4 0L10 10.7l3.2-3.2a1 1 0 1 1 1.4 1.4l-3.9 3.9a1 1 0 0 1-1.4 0l-3.9-3.9a1 1 0 0 1 0-1.4z"/></svg>
+                    </button>
+                    <div class="hidden lg:flex items-center gap-3 mb-2 lg:mb-6">
+                        <div class="hidden lg:flex w-8 h-8 bg-emerald-100 rounded-lg items-center justify-center">
                             <i data-lucide="user" class="w-4 h-4 text-emerald-600"></i>
                         </div>
-                        <h2 class="text-base lg:text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.contact_info') }}</h2>
+                        <h2 class="hidden lg:block text-sm lg:text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.contact_info') }}</h2>
                     </div>
 
-                    {{-- Auto-fill Suggestion Banner --}}
-                    @if($user && !old('customer_name') && !old('customer_phone') && !old('customer_email'))
-                    <div x-show="useAccountInfo === null" x-cloak x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 -translate-y-2" x-transition:enter-end="opacity-100 translate-y-0" class="mb-4 p-3 lg:mb-5 lg:p-4 bg-emerald-50 border border-emerald-200 rounded-xl">
-                        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-                            <div class="flex items-start gap-3 flex-1">
-                                <div class="w-9 h-9 bg-emerald-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
-                                    <i data-lucide="sparkles" class="w-4 h-4 text-emerald-600"></i>
-                                </div>
-                                <div class="min-w-0">
-                                    <p class="text-sm font-semibold text-emerald-800">{{ __('messages.use_account_details') }}</p>
-                                    <p class="text-xs text-emerald-600 mt-0.5">{{ __('messages.use_account_details_desc') }}</p>
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 mt-2">
-                                        @if($user->name)
-                                            <span class="text-xs text-emerald-700"><span class="font-medium">{{ __('messages.full_name') }}:</span> {{ $user->name }}</span>
-                                        @endif
-                                        @if($user->phone)
-                                            <span class="text-xs text-emerald-700"><span class="font-medium">{{ __('messages.phone_number') }}:</span> {{ $user->phone }}</span>
-                                        @endif
-                                        @if($user->email)
-                                            <span class="text-xs text-emerald-700"><span class="font-medium">{{ __('messages.email') }}:</span> {{ $user->email }}</span>
-                                        @endif
-                                        @if($user->address)
-                                            <span class="text-xs text-emerald-700 sm:col-span-2"><span class="font-medium">{{ __('messages.address') }}:</span> {{ \Illuminate\Support\Str::limit($user->address, 100) }}</span>
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="flex items-center gap-2 sm:flex-shrink-0">
-                                <button type="button" @click="applyAccountInfo()" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-emerald-500 hover:bg-emerald-600 rounded-xl transition-colors shadow-sm">
-                                    <i data-lucide="check" class="w-3.5 h-3.5"></i> {{ __('messages.yes_autofill_details') }}
-                                </button>
-                                <button type="button" @click="useAccountInfo = false" class="px-3 py-2 text-sm font-medium text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100 rounded-xl transition-colors">
-                                    {{ __('messages.no_thanks') }}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    @endif
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 lg:gap-5">
+                    <div class="checkout-contact-body" x-show="contactOpen || deliveryMethod !== 'delivery'">
+                    <div class="grid grid-cols-2 gap-2 lg:gap-5" :class="deliveryMethod === 'delivery' && contactOpen ? 'mt-2' : ''">
                         <div>
-                            <label for="customer_name" class="block text-sm font-semibold text-gray-700 mb-1.5">{{ __('messages.full_name') }} <span class="text-red-500">*</span></label>
-                            <input type="text" id="customer_name" name="customer_name" value="{{ old('customer_name') }}" required class="w-full px-4 py-2.5 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all" placeholder="e.g. Amina Bello" x-ref="customerName" :class="fieldErrors.customer_name ? 'border-red-400 ring-2 ring-red-400' : ''">
+                            <label for="customer_name" class="block text-xs lg:text-sm font-semibold text-gray-700 mb-1">{{ __('messages.full_name') }} <span class="text-red-500">*</span></label>
+                            <input type="text" id="customer_name" name="customer_name" value="{{ old('customer_name', $user?->name ?? '') }}" required class="w-full px-3 py-2 lg:px-4 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all" placeholder="e.g. Amina Bello" x-ref="customerName" :class="fieldErrors.customer_name ? 'border-red-400 ring-2 ring-red-400' : ''">
                             @error('customer_name')
                                 <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
                             @enderror
                             <p x-show="fieldErrors.customer_name" x-cloak class="text-xs text-red-500 mt-1" x-text="fieldErrors.customer_name"></p>
                         </div>
                         <div>
-                            <label for="customer_phone" class="block text-sm font-semibold text-gray-700 mb-1.5">{{ __('messages.phone_number') }} <span class="text-red-500">*</span></label>
-                            <input type="tel" id="customer_phone" name="customer_phone" value="{{ old('customer_phone') }}" required class="w-full px-4 py-2.5 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all" placeholder="e.g. 0801 234 5678" x-ref="customerPhone" :class="fieldErrors.customer_phone ? 'border-red-400 ring-2 ring-red-400' : ''">
+                            <label for="customer_phone" class="block text-xs lg:text-sm font-semibold text-gray-700 mb-1">{{ __('messages.phone_number') }} <span class="text-red-500">*</span></label>
+                            <input type="tel" id="customer_phone" name="customer_phone" value="{{ old('customer_phone', $user?->phone ?? '') }}" required class="w-full px-3 py-2 lg:px-4 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all" placeholder="e.g. 0801 234 5678" x-ref="customerPhone" :class="fieldErrors.customer_phone ? 'border-red-400 ring-2 ring-red-400' : ''">
                             @error('customer_phone')
                                 <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
                             @enderror
                             <p x-show="fieldErrors.customer_phone" x-cloak class="text-xs text-red-500 mt-1" x-text="fieldErrors.customer_phone"></p>
                         </div>
-                        <div class="md:col-span-2">
-                            <label for="customer_email" class="block text-sm font-semibold text-gray-700 mb-1.5">{{ __('messages.email') }} <span class="text-gray-400 font-normal">{{ __('messages.optional') }}</span></label>
-                            <input type="email" id="customer_email" name="customer_email" value="{{ old('customer_email') }}" class="w-full px-4 py-2.5 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all" placeholder="e.g. amina@example.com" x-ref="customerEmail" :class="fieldErrors.customer_email ? 'border-red-400 ring-2 ring-red-400' : ''">
+                        <div class="checkout-span col-span-2">
+                            <label for="customer_email" class="block text-xs lg:text-sm font-semibold text-gray-700 mb-1">{{ __('messages.email') }} <span class="text-gray-400 font-normal">{{ __('messages.optional') }}</span></label>
+                            <input type="email" id="customer_email" name="customer_email" value="{{ old('customer_email', $user?->email ?? '') }}" class="w-full px-3 py-2 lg:px-4 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all" placeholder="e.g. amina@example.com" x-ref="customerEmail" :class="fieldErrors.customer_email ? 'border-red-400 ring-2 ring-red-400' : ''">
                             @error('customer_email')
                                 <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
                             @enderror
@@ -184,51 +135,52 @@
                     </div>
 
                     @if($user)
-                    <div class="mt-3 lg:mt-4 flex items-start gap-2.5 p-3 bg-gray-50 border border-gray-200 rounded-xl">
+                    <div class="mt-1 lg:mt-4 flex items-center lg:items-start gap-2 p-0 lg:p-3 bg-transparent lg:bg-gray-50 border-0 lg:border lg:border-gray-200 rounded-xl">
                         <input type="hidden" name="save_account_details" value="0">
                         <input type="checkbox" id="save_account_details" name="save_account_details" value="1"
                                @checked(old('save_account_details', '1') == '1')
                                class="mt-0.5 w-4 h-4 rounded border-gray-300 text-emerald-500 focus:ring-emerald-500">
                         <label for="save_account_details" class="text-xs leading-relaxed cursor-pointer select-none">
                             <span class="block font-semibold text-gray-800">{{ __('messages.save_details_to_account') }}</span>
-                            <span class="block text-gray-500 mt-0.5">{{ __('messages.save_details_to_account_hint') }}</span>
+                            <span class="hidden lg:block text-gray-500 mt-0.5">{{ __('messages.save_details_to_account_hint') }}</span>
                         </label>
                     </div>
                     @endif
+                    </div>
                 </div>
                 </div>
 
-                {{-- Slide 2: Delivery Method + Order Notes --}}
-                <div x-ref="slide2" class="space-y-3 lg:space-y-6" :class="slideCls(2)">
+                {{-- Delivery Method + Order Notes --}}
+                <div class="space-y-1.5 lg:space-y-6">
                 {{-- Delivery Method --}}
-                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 lg:p-6">
-                    <div class="flex items-center gap-3 mb-4 lg:mb-6">
-                        <div class="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center">
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-3 lg:p-6">
+                    <div class="hidden lg:flex items-center gap-3 mb-2 lg:mb-6">
+                        <div class="hidden lg:flex w-8 h-8 bg-emerald-100 rounded-lg items-center justify-center">
                             <i data-lucide="truck" class="w-4 h-4 text-emerald-600"></i>
                         </div>
-                        <h2 class="text-base lg:text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.delivery_method') }}</h2>
+                        <h2 class="hidden lg:block text-sm lg:text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.delivery_method') }}</h2>
                     </div>
 
-                    <div class="space-y-2 lg:space-y-3">
-                        <label class="flex items-center gap-3 lg:gap-4 p-3 lg:p-4 border-2 rounded-xl cursor-pointer transition-all" :class="deliveryMethod === 'pickup' ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:border-gray-300'">
-                            <input type="radio" name="delivery_method" value="pickup" x-model="deliveryMethod" checked class="w-4 h-4 text-emerald-500 border-gray-300 focus:ring-emerald-500">
-                            <div class="flex items-center gap-3 flex-1 min-w-0">
-                                <i data-lucide="store" class="w-5 h-5 text-emerald-600"></i>
-                                <div>
-                                    <span class="font-semibold text-gray-900 text-sm">{{ __('messages.store_pickup') }}</span>
-                                    <p class="text-xs text-gray-500">{{ __('messages.store_pickup_desc') }}</p>
+                    <div class="checkout-stack grid grid-cols-2 gap-2 lg:grid-cols-1 lg:gap-3" x-ref="delivery_method">
+                        <label class="flex items-center gap-2 lg:gap-4 p-2 lg:p-4 border-2 rounded-xl cursor-pointer transition-all" :class="deliveryMethod === 'pickup' ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:border-gray-300'">
+                            <input type="radio" name="delivery_method" value="pickup" x-model="deliveryMethod" class="w-4 h-4 text-emerald-500 border-gray-300 focus:ring-emerald-500">
+                            <div class="flex items-center gap-2 lg:gap-3 flex-1 min-w-0">
+                                <i data-lucide="store" class="hidden lg:block w-5 h-5 text-emerald-600"></i>
+                                <div class="min-w-0">
+                                    <span class="font-semibold text-gray-900 text-[11px] lg:text-sm whitespace-nowrap">{{ __('messages.store_pickup') }}</span>
+                                    <p class="hidden lg:block text-xs text-gray-500">{{ __('messages.store_pickup_desc') }}</p>
                                 </div>
                             </div>
-                            <span class="text-sm font-bold text-green-600">FREE</span>
+                            <span class="text-xs lg:text-sm font-bold text-green-600">FREE</span>
                         </label>
 
-                        <label class="flex items-center gap-3 lg:gap-4 p-3 lg:p-4 border-2 rounded-xl cursor-pointer transition-all" :class="deliveryMethod === 'delivery' ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:border-gray-300'">
+                        <label class="flex items-center gap-2 lg:gap-4 p-2 lg:p-4 border-2 rounded-xl cursor-pointer transition-all" :class="deliveryMethod === 'delivery' ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:border-gray-300'">
                             <input type="radio" name="delivery_method" value="delivery" x-model="deliveryMethod" class="w-4 h-4 text-emerald-500 border-gray-300 focus:ring-emerald-500">
-                            <div class="flex items-center gap-3 flex-1 min-w-0">
-                                <i data-lucide="map-pin" class="w-5 h-5 text-emerald-600"></i>
-                                <div>
-                                    <span class="font-semibold text-gray-900 text-sm">{{ __('messages.home_delivery') }}</span>
-                                    <p class="text-xs text-gray-500">{{ __('messages.home_delivery_desc') }}</p>
+                            <div class="flex items-center gap-2 lg:gap-3 flex-1 min-w-0">
+                                <i data-lucide="map-pin" class="hidden lg:block w-5 h-5 text-emerald-600"></i>
+                                <div class="min-w-0">
+                                    <span class="font-semibold text-gray-900 text-[11px] lg:text-sm whitespace-nowrap">{{ __('messages.home_delivery') }}</span>
+                                    <p class="hidden lg:block text-xs text-gray-500">{{ __('messages.home_delivery_desc') }}</p>
                                 </div>
                             </div>
                         </label>
@@ -237,20 +189,21 @@
                     @error('delivery_method')
                         <p class="text-xs text-red-500 mt-2">{{ $message }}</p>
                     @enderror
+                    <p x-show="fieldErrors.delivery_method" x-cloak class="text-xs text-red-500 mt-1" x-text="fieldErrors.delivery_method"></p>
 
                     {{-- Delivery Address --}}
-                    <div x-show="deliveryMethod === 'delivery'" x-cloak x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 -translate-y-2" x-transition:enter-end="opacity-100 translate-y-0" class="mt-4 space-y-3">
+                    <div x-show="deliveryMethod === 'delivery'" x-cloak class="mt-2 lg:mt-4 space-y-2 lg:space-y-3">
 
                         @if($deliverySettings['show_fee_selector'])
                         {{-- Delivery Location Selector (standard mode) --}}
                         <div>
-                            <label for="delivery_location_id" class="block text-sm font-semibold text-gray-700 mb-1.5">{{ __('messages.delivery_area') }} <span class="text-red-500">*</span></label>
+                            <label for="delivery_location_id" class="block text-xs lg:text-sm font-semibold text-gray-700 mb-1">{{ __('messages.delivery_area') }} <span class="text-red-500">*</span></label>
                             @if($deliveryLocations->isEmpty())
                                 <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl text-sm text-yellow-700">
                                     {{ __('messages.no_delivery_locations') }}
                                 </div>
                             @else
-                                <select name="delivery_location_id" id="delivery_location_id" x-model="selectedLocationId" @change="onLocationChange()" :required="deliveryMethod === 'delivery'" :class="fieldErrors.delivery_location_id ? 'border-red-400 ring-2 ring-red-400' : ''" class="w-full px-4 py-2.5 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all">
+                                <select name="delivery_location_id" id="delivery_location_id" x-model="selectedLocationId" @change="onLocationChange()" :required="deliveryMethod === 'delivery'" :class="fieldErrors.delivery_location_id ? 'border-red-400 ring-2 ring-red-400' : ''" class="w-full px-3 py-2 lg:px-4 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all">
                                     <option value="">{{ __('messages.select_delivery_area') }}</option>
                                     @foreach($deliveryLocations as $loc)
                                         <option value="{{ $loc->id }}" data-cost="{{ $loc->cost }}">{{ $loc->name }} — ₦{{ number_format($loc->cost, 2) }}</option>
@@ -264,14 +217,14 @@
                         </div>
                         @else
                         {{-- Contact Agent Card (selector disabled mode) --}}
-                        <div class="p-4 bg-gradient-to-br from-blue-50 to-indigo-50 border border-blue-200 rounded-xl">
-                            <div class="flex items-start gap-3 mb-3">
-                                <div class="w-9 h-9 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <div class="flex flex-wrap items-center gap-1.5 lg:block p-1.5 lg:p-4 bg-blue-50 lg:bg-gradient-to-br lg:from-blue-50 lg:to-indigo-50 border border-blue-200 rounded-lg lg:rounded-xl">
+                            <div class="flex items-center lg:items-start gap-2 lg:gap-3 lg:mb-3 min-w-0 flex-1">
+                                <div class="hidden lg:flex w-9 h-9 bg-blue-100 rounded-full items-center justify-center flex-shrink-0 mt-0.5">
                                     <i data-lucide="headphones" class="w-4.5 h-4.5 text-blue-600"></i>
                                 </div>
-                                <div>
-                                    <p class="text-sm font-semibold text-blue-900">Delivery Fee</p>
-                                    <p class="text-xs text-blue-600 mt-1 leading-relaxed">{{ $deliverySettings['contact_message'] }}</p>
+                                <div class="min-w-0">
+                                    <p class="text-xs lg:text-sm font-semibold text-blue-900">Delivery fee is confirmed by our agent.</p>
+                                    <p class="hidden lg:block text-xs text-blue-600 mt-1 leading-snug">{{ $deliverySettings['contact_message'] }}</p>
                                 </div>
                             </div>
 
@@ -281,7 +234,7 @@
                             @endphp
 
                             @if(count($contactPhones) || count($contactWhatsapps))
-                            <div class="flex flex-wrap gap-2 mt-3" x-data="contactPopup()">
+                            <div class="flex flex-wrap gap-1 lg:gap-2 lg:mt-3 shrink-0" x-data="contactPopup()">
                                 @if(count($contactWhatsapps))
                                 @if(count($contactWhatsapps) === 1)
                                 <a href="https://wa.me/{{ $contactWhatsapps[0] }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm">
@@ -302,7 +255,7 @@
                                     <i data-lucide="phone" class="w-3.5 h-3.5"></i>
                                     Call Us
                                 </a>
-                                <a href="sms:{{ $contactPhones[0] }}" class="inline-flex items-center gap-1.5 px-3 py-2 bg-gray-500 hover:bg-gray-600 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm">
+                                <a href="sms:{{ $contactPhones[0] }}" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 bg-gray-500 hover:bg-gray-600 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm">
                                     <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
                                     Send SMS
                                 </a>
@@ -311,7 +264,7 @@
                                     <i data-lucide="phone" class="w-3.5 h-3.5"></i>
                                     Call Us
                                 </button>
-                                <button type="button" @click="open('sms')" class="inline-flex items-center gap-1.5 px-3 py-2 bg-gray-500 hover:bg-gray-600 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm cursor-pointer">
+                                <button type="button" @click="open('sms')" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 bg-gray-500 hover:bg-gray-600 text-white text-xs font-semibold rounded-lg transition-colors shadow-sm cursor-pointer">
                                     <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
                                     Send SMS
                                 </button>
@@ -351,8 +304,8 @@
                         @endif
 
                         <div>
-                            <label for="delivery_address" class="block text-sm font-semibold text-gray-700 mb-1.5">{{ __('messages.street_address') }} <span class="text-red-500">*</span></label>
-                            <textarea id="delivery_address" name="delivery_address" rows="2" class="w-full px-4 py-2.5 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all resize-none" placeholder="{{ __('messages.street_address_placeholder') }}" x-ref="deliveryAddress" :class="fieldErrors.delivery_address ? 'border-red-400 ring-2 ring-red-400' : ''">{{ old('delivery_address') }}</textarea>
+                            <label for="delivery_address" class="block text-[11px] lg:text-sm font-semibold text-gray-700 mb-0.5 lg:mb-1">{{ __('messages.street_address') }} <span class="text-red-500">*</span></label>
+                            <textarea id="delivery_address" name="delivery_address" rows="1" class="w-full px-3 py-2 lg:px-4 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all resize-none" placeholder="{{ __('messages.street_address_placeholder') }}" x-ref="deliveryAddress" :class="fieldErrors.delivery_address ? 'border-red-400 ring-2 ring-red-400' : ''">{{ old('delivery_address', $user?->address ?? '') }}</textarea>
                             @error('delivery_address')
                                 <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
                             @enderror
@@ -362,8 +315,9 @@
 
                     {{-- Bulk Order Notice --}}
                     @if($isBulkOrder)
-                    <div x-show="deliveryMethod === 'delivery'" x-cloak class="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-xl">
-                        <div class="flex items-start gap-3">
+                    <div x-show="deliveryMethod === 'delivery'" x-cloak class="mt-1 lg:mt-4 p-1.5 lg:p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                        <p class="lg:hidden text-[11px] font-semibold text-amber-800">Bulk order. Delivery fee is confirmed after you place it.</p>
+                        <div class="hidden lg:flex items-start gap-3">
                             <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-500 mt-0.5 shrink-0"></i>
                             <div>
                                 <p class="text-sm font-semibold text-amber-800">Bulk Order Detected</p>
@@ -374,37 +328,37 @@
                     @endif
                 </div>
 
-                {{-- Order Notes --}}
-                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 lg:p-6">
-                    <div class="flex items-center gap-3 mb-3 lg:mb-4">
-                        <div class="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center">
+                {{-- Order Notes stay closed unless the customer has something to add. --}}
+                <details class="hidden lg:block bg-white rounded-2xl shadow-sm border border-gray-100 p-2.5 lg:p-6" @if(old('notes')) open @endif>
+                    <summary class="flex items-center gap-3 cursor-pointer list-none" style="list-style: none;">
+                        <div class="hidden lg:flex w-8 h-8 bg-emerald-100 rounded-lg items-center justify-center">
                             <i data-lucide="message-square" class="w-4 h-4 text-emerald-600"></i>
                         </div>
-                        <h2 class="text-base lg:text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.order_notes') }}</h2>
+                        <h2 class="text-sm lg:text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.order_notes') }}</h2>
                         <span class="text-xs text-gray-400 font-normal">{{ __('messages.optional') }}</span>
-                    </div>
-                    <textarea name="notes" rows="2" class="w-full px-4 py-2.5 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all resize-none" placeholder="{{ __('messages.special_instructions') }}">{{ old('notes') }}</textarea>
-                </div>
+                    </summary>
+                    <textarea name="notes" rows="2" class="mt-3 w-full px-4 py-2.5 lg:py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all resize-none" placeholder="{{ __('messages.special_instructions') }}">{{ old('notes') }}</textarea>
+                </details>
                 </div>
 
-                {{-- Slide 3: Payment Method --}}
-                <div x-ref="slide3" :class="slideCls(3)">
-                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 lg:p-6">
-                    <div class="flex items-center gap-3 mb-4 lg:mb-6">
-                        <div class="w-8 h-8 bg-emerald-100 rounded-lg flex items-center justify-center">
+                {{-- Payment Method --}}
+                <div>
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-3 lg:p-6">
+                    <div class="hidden lg:flex items-center gap-3 mb-2 lg:mb-6">
+                        <div class="hidden lg:flex w-8 h-8 bg-emerald-100 rounded-lg items-center justify-center">
                             <i data-lucide="credit-card" class="w-4 h-4 text-emerald-600"></i>
                         </div>
-                        <h2 class="text-base lg:text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.payment_method') }}</h2>
+                        <h2 class="hidden lg:block text-sm lg:text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.payment_method') }}</h2>
                     </div>
 
-                    <div class="space-y-2 lg:space-y-4">
-                        <label class="flex items-center gap-3 lg:gap-4 p-3 lg:p-4 border-2 rounded-xl transition-all" :class="deliveryMethod === 'pickup' ? (paymentMethod === 'cash_on_delivery' ? 'border-emerald-500 bg-emerald-50 cursor-pointer' : 'border-gray-200 hover:border-gray-300 cursor-pointer') : 'border-gray-100 bg-gray-50/50 opacity-60'">
-                            <input type="radio" name="payment_method" value="cash_on_delivery" x-model="paymentMethod" :disabled="deliveryMethod !== 'pickup'" class="w-4 h-4 text-emerald-500 border-gray-300 focus:ring-emerald-500 disabled:opacity-50">
-                            <div class="flex items-center gap-3 flex-1 min-w-0">
-                                <i data-lucide="banknote" class="w-5 h-5" :class="deliveryMethod === 'pickup' ? 'text-emerald-600' : 'text-gray-400'"></i>
-                                <div>
-                                    <span class="font-semibold text-sm" :class="deliveryMethod === 'pickup' ? 'text-gray-900' : 'text-gray-400'">{{ __('messages.cash_on_delivery') }}</span>
-                                    <p class="text-xs" :class="deliveryMethod === 'pickup' ? 'text-gray-500' : 'text-gray-400'">
+                    <div class="checkout-stack grid grid-cols-2 gap-2 lg:grid-cols-1 lg:gap-4">
+                        <label class="flex items-center gap-2 lg:gap-4 p-2 lg:p-4 border-2 rounded-xl transition-all" :class="deliveryMethod === 'delivery' ? 'border-gray-100 bg-gray-50/50 opacity-60' : (paymentMethod === 'cash_on_delivery' ? 'border-emerald-500 bg-emerald-50 cursor-pointer' : 'border-gray-200 hover:border-gray-300 cursor-pointer')">
+                            <input type="radio" name="payment_method" value="cash_on_delivery" x-model="paymentMethod" :disabled="deliveryMethod === 'delivery'" class="w-4 h-4 text-emerald-500 border-gray-300 focus:ring-emerald-500 disabled:opacity-50">
+                            <div class="flex items-center gap-2 lg:gap-3 flex-1 min-w-0">
+                                <i data-lucide="banknote" class="hidden lg:block w-5 h-5" :class="deliveryMethod === 'delivery' ? 'text-gray-400' : 'text-emerald-600'"></i>
+                                <div class="min-w-0">
+                                    <span class="font-semibold text-[11px] lg:text-sm whitespace-nowrap" :class="deliveryMethod === 'delivery' ? 'text-gray-400' : 'text-gray-900'">{{ __('messages.cash_on_delivery') }}</span>
+                                    <p class="hidden lg:block text-xs" :class="deliveryMethod === 'delivery' ? 'text-gray-400' : 'text-gray-500'">
                                         @if(auth()->check())
                                             Pay with cash when you pick up your order at the store
                                         @else
@@ -413,27 +367,22 @@
                                     </p>
                                 </div>
                             </div>
-                            <span class="text-sm font-bold" :class="deliveryMethod === 'pickup' ? 'text-green-600' : 'text-gray-400'">COD</span>
+                            <span class="text-[11px] lg:text-sm font-bold" :class="deliveryMethod === 'delivery' ? 'text-gray-400' : 'text-green-600'">COD</span>
                         </label>
 
-                        {{-- COD only available notice --}}
-                        <div x-show="deliveryMethod === 'delivery'" x-cloak x-transition class="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-xl">
-                            <i data-lucide="info" class="w-4 h-4 text-amber-500 mt-0.5 shrink-0"></i>
-                            <p class="text-xs text-amber-700">Cash on Delivery is only available for store pickup orders. Please use Bank Transfer for delivery orders.</p>
-                        </div>
-
-                        <label class="flex items-center gap-3 lg:gap-4 p-3 lg:p-4 border-2 rounded-xl cursor-pointer transition-all" :class="paymentMethod === 'bank_transfer' ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:border-gray-300'">
+                        <label class="flex items-center gap-2 lg:gap-4 p-2 lg:p-4 border-2 rounded-xl cursor-pointer transition-all" :class="paymentMethod === 'bank_transfer' ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:border-gray-300'">
                             <input type="radio" name="payment_method" value="bank_transfer" x-model="paymentMethod" class="w-4 h-4 text-emerald-500 border-gray-300 focus:ring-emerald-500">
-                            <div class="flex items-center gap-3 flex-1 min-w-0">
-                                <i data-lucide="building" class="w-5 h-5 text-emerald-600"></i>
-                                <div>
-                                    <span class="font-semibold text-gray-900 text-sm">{{ __('messages.bank_transfer') }}</span>
-                                    <p class="text-xs text-gray-500">{{ __('messages.bank_transfer_desc') }}</p>
+                            <div class="flex items-center gap-2 lg:gap-3 flex-1 min-w-0">
+                                <i data-lucide="building" class="hidden lg:block w-5 h-5 text-emerald-600"></i>
+                                <div class="min-w-0">
+                                    <span class="font-semibold text-gray-900 text-[11px] lg:text-sm whitespace-nowrap">{{ __('messages.bank_transfer') }}</span>
+                                    <p class="hidden lg:block text-xs text-gray-500">{{ __('messages.bank_transfer_desc') }}</p>
                                 </div>
                             </div>
-                            <span class="text-sm font-bold text-purple-600">Bank Transfer</span>
                         </label>
                     </div>
+
+                    <p x-show="deliveryMethod === 'delivery'" x-cloak class="hidden lg:block mt-1 text-[11px] lg:text-xs text-amber-700">Cash on pickup only. Delivery orders use bank transfer.</p>
 
                     @error('payment_method')
                         <p class="text-xs text-red-500 mt-2">{{ $message }}</p>
@@ -441,30 +390,29 @@
                     <p x-show="fieldErrors.payment_method" x-cloak class="text-xs text-red-500 mt-2" x-text="fieldErrors.payment_method"></p>
 
                     {{-- Bank Transfer Details --}}
-                    <div x-show="paymentMethod === 'bank_transfer'" x-cloak x-transition:enter="transition ease-out duration-200" x-transition:enter-start="opacity-0 -translate-y-2" x-transition:enter-end="opacity-100 translate-y-0" class="mt-4 p-4 bg-purple-50 border border-purple-200 rounded-xl">
-                        <h3 class="text-sm font-semibold text-purple-800 mb-3 lg:mb-4">{{ __('messages.bank_transfer_details') }}</h3>
+                    <div x-show="paymentMethod === 'bank_transfer'" x-cloak class="mt-2 lg:mt-4 p-2 lg:p-4 bg-purple-50 border border-purple-200 rounded-xl">
+                        <h3 class="hidden lg:block text-sm font-semibold text-purple-800 mb-3 lg:mb-4">{{ __('messages.bank_transfer_details') }}</h3>
                         @if($bankAccounts->isNotEmpty())
-                            <div class="space-y-3 lg:space-y-4 text-sm">
-                                <p class="text-purple-700">{{ __('messages.bank_transfer_instructions') }}</p>
+                            <div class="space-y-2 lg:space-y-4 text-sm">
+                                <p class="hidden lg:block text-purple-700">{{ __('messages.bank_transfer_instructions') }}</p>
                                 @if($paymentSettings && $paymentSettings->bank_transfer_instructions)
-                                    <p class="text-purple-800 whitespace-pre-line break-words">{{ $paymentSettings->bank_transfer_instructions }}</p>
+                                    <p class="hidden lg:block text-purple-800 whitespace-pre-line break-words">{{ $paymentSettings->bank_transfer_instructions }}</p>
                                 @endif
-                                <div class="flex justify-between">
-                                    <span class="text-purple-700 font-medium">{{ __('messages.amount') }}</span>
-                                    <span class="text-lg font-bold text-purple-900" x-text="'₦' + formatNumber(grandTotal)"></span>
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs lg:text-sm text-purple-700 font-medium">{{ __('messages.amount') }}</span>
+                                    <span class="text-sm lg:text-lg font-bold text-purple-900" x-text="'₦' + formatNumber(grandTotal)"></span>
+                                    <button type="button" @click="showBankAccounts = true" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs lg:text-base rounded-xl transition-colors">
+                                        {{ __('messages.view_accounts') }}
+                                    </button>
                                 </div>
-                                <button type="button" @click="showBankAccounts = true" class="w-full flex items-center justify-center gap-2.5 py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold text-base rounded-xl transition-colors shadow-lg shadow-purple-500/25">
-                                    <i data-lucide="building" class="w-5 h-5"></i>
-                                    {{ __('messages.view_accounts') }}
-                                </button>
                             </div>
                         @else
                             <div class="text-purple-700 text-sm">{{ __('messages.bank_not_configured') }}</div>
                         @endif
 
                         {{-- Bank Receipt Upload --}}
-                        <div class="mt-4" x-ref="receiptUpload">
-                            <label for="bank_receipt" class="block text-sm font-medium text-purple-700 mb-2">{{ __('messages.upload_receipt') }}</label>
+                        <div class="mt-1 lg:mt-4" x-ref="receiptUpload">
+                            <label for="bank_receipt" class="hidden lg:block text-sm font-medium text-purple-700 mb-2">{{ __('messages.upload_receipt') }}</label>
 
                             {{-- The real input stays focusable for keyboards/screen readers, but the
                                  friendly dropzone below is what people actually see and tap. --}}
@@ -480,12 +428,12 @@
                                  @drop.prevent="onReceiptDrop($event)"
                                  :class="receiptDragOver ? 'border-emerald-500 bg-emerald-50' : 'border-purple-300 bg-white hover:bg-purple-50'"
                                  class="border-2 border-dashed rounded-2xl transition-colors focus-within:ring-2 focus-within:ring-purple-500 focus-within:ring-offset-2">
-                                <label for="bank_receipt" class="flex flex-col items-center justify-center gap-2 px-4 py-7 text-center cursor-pointer">
-                                    <span class="w-14 h-14 rounded-full bg-purple-100 flex items-center justify-center">
+                                <label for="bank_receipt" class="flex items-center justify-center gap-2 px-3 py-1.5 lg:flex-col lg:px-4 lg:py-7 text-center cursor-pointer">
+                                    <span class="hidden lg:flex w-14 h-14 rounded-full bg-purple-100 items-center justify-center">
                                         <i data-lucide="upload-cloud" class="w-7 h-7 text-purple-600"></i>
                                     </span>
-                                    <span class="text-base font-bold text-gray-900">{{ __('messages.tap_to_upload_receipt') }}</span>
-                                    <span class="text-xs text-gray-500">{{ __('messages.receipt_formats') }}</span>
+                                    <span class="text-[11px] lg:text-base font-bold text-gray-900 whitespace-nowrap">Attach receipt</span>
+                                    <span class="hidden lg:block text-xs text-gray-500">{{ __('messages.receipt_formats') }}</span>
                                 </label>
                             </div>
 
@@ -514,7 +462,7 @@
                             </div>
 
                             <p x-show="receiptError" x-cloak aria-live="polite" class="text-xs text-red-500 mt-1.5" x-text="receiptError"></p>
-                            <p x-show="!receiptError && !receiptFile" class="text-xs text-purple-600 mt-1">{{ __('messages.upload_receipt_desc') }}</p>
+                            <p x-show="!receiptError && !receiptFile" class="hidden lg:block text-xs text-purple-600 mt-1">{{ __('messages.upload_receipt_desc') }}</p>
                             @error('bank_receipt')
                                 <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
                             @enderror
@@ -522,7 +470,7 @@
                     </div>
 
                     {{-- Payment Note --}}
-                    <div class="bg-blue-50 border border-blue-100 rounded-2xl p-3 lg:p-4 mt-3 lg:mt-4">
+                    <div class="hidden lg:flex bg-blue-50 border border-blue-100 rounded-2xl p-3 lg:p-4 mt-3 lg:mt-4">
                         <div class="flex items-start gap-2 lg:gap-3">
                             <i data-lucide="info" class="w-4 h-4 lg:w-5 lg:h-5 text-blue-500 mt-0.5 shrink-0"></i>
                             <div>
@@ -534,36 +482,6 @@
                 </div>
                 </div>
 
-                </div>{{-- /slide deck --}}
-
-                {{-- Slide navigation (mobile only) --}}
-                {{-- Steps 1-2 keep Back + Next on one row. On the last step the
-                     Place Order button replaces Next, and the pair stacks
-                     vertically instead: Back on top, primary action last. That
-                     matches the desktop summary panel, where the two buttons are
-                     already full-width and stacked. items-stretch makes Back
-                     span the full width without touching its row-mode size. --}}
-                <div class="lg:hidden mt-4 flex gap-3"
-                    :class="step === 3 ? 'flex-col items-stretch' : 'flex-row items-center'">
-                    <button type="button" x-show="step > 1" @click="prev()"
-                        class="flex items-center justify-center gap-1.5 px-5 py-3 border border-gray-200 text-gray-700 font-semibold rounded-xl hover:bg-gray-50 active:scale-[0.98] transition-all">
-                        <i data-lucide="arrow-left" class="w-4 h-4"></i>
-                        {{ __('messages.back') }}
-                    </button>
-
-                    <button type="button" x-show="step < 3" @click="next()"
-                        class="flex-1 flex items-center justify-center gap-2 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-xl shadow-lg shadow-emerald-500/25 active:scale-[0.98] transition-all">
-                        {{ __('messages.next') }}
-                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                    </button>
-
-                    <button type="submit" x-show="step === 3" :disabled="submitting || receiptBlocked"
-                        class="flex items-center justify-center gap-2 py-3 font-bold rounded-xl transition-all"
-                        :class="receiptBlocked ? 'bg-amber-100 text-amber-800 border-2 border-amber-300 cursor-not-allowed' : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 active:scale-[0.98]'">
-                        <svg x-show="submitting" class="animate-spin w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
-                        <i x-show="receiptBlocked" data-lucide="alert-triangle" class="w-4 h-4 flex-shrink-0"></i>
-                        <span class="text-center leading-tight" :class="receiptBlocked ? 'text-sm' : 'truncate'" x-text="receiptBlocked ? '{{ __('messages.upload_receipt_cta') }}' : '{{ __('messages.place_order') }} — ₦' + formatNumber(grandTotal)"></span>
-                    </button>
                 </div>
             </div>
 
@@ -590,18 +508,21 @@
                 </div>
             </div>
 
-            {{-- Mobile Sticky Order Summary Bar --}}
-            <div class="lg:hidden fixed bottom-0 inset-x-0 z-[60] bg-white border-t border-gray-200 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
-                <button type="button" @click="summaryOpen = true" class="w-full flex items-center justify-between gap-3 px-4 py-3 text-left active:bg-gray-50 transition-colors">
-                    <div class="min-w-0">
-                        <p class="text-[11px] font-medium text-gray-500 truncate" x-text="totalQuantity + ' {{ __('messages.items_in_cart') }}'"></p>
-                        <p class="text-sm font-extrabold text-gray-900 truncate" x-text="'{{ __('messages.total') }}: ₦' + formatNumber(grandTotal)"></p>
-                    </div>
-                    <div class="flex items-center gap-1 text-xs font-bold text-emerald-600 shrink-0">
-                        {{ __('messages.view_order_summary') }}
-                        <i data-lucide="chevron-up" class="w-4 h-4"></i>
-                    </div>
-                </button>
+            {{-- Phone: the order total stays visible, and Place order is always one tap away. --}}
+            <div class="lg:hidden shrink-0 -mx-3 mt-2 bg-white border-t border-gray-200" style="padding-bottom: env(safe-area-inset-bottom, 0px);">
+                <div class="flex items-center gap-2 px-3 py-2">
+                    <button type="button" @click="summaryOpen = true" class="shrink-0 text-left">
+                        <p class="text-[11px] font-medium text-gray-500" x-text="totalQuantity + ' {{ __('messages.items_in_cart') }}'"></p>
+                        <p class="text-[11px] font-bold text-emerald-600">{{ __('messages.view_order_summary') }}</p>
+                    </button>
+                    <button type="submit" :disabled="submitting || receiptBlocked"
+                        class="flex-1 min-w-0 flex items-center justify-center gap-2 py-2.5 font-bold rounded-xl transition-all"
+                        :class="receiptBlocked ? 'bg-amber-100 text-amber-800 border-2 border-amber-300 cursor-not-allowed' : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 active:scale-[0.98]'">
+                        <svg x-show="submitting" class="animate-spin w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+                        <i x-show="receiptBlocked" data-lucide="alert-triangle" class="w-4 h-4 flex-shrink-0"></i>
+                        <span class="text-center leading-tight truncate" :class="receiptBlocked ? 'text-xs' : 'text-sm'" x-text="receiptBlocked ? '{{ __('messages.upload_receipt_cta') }}' : '{{ __('messages.place_order') }} — ₦' + formatNumber(grandTotal)"></span>
+                    </button>
+                </div>
             </div>
 
             {{-- Mobile Order Summary Sheet --}}
@@ -742,25 +663,16 @@
         'sms' => $contactPhones,
         'whatsapp' => $contactWhatsapps,
     ];
-    $accountUserData = $user ? [
-        'name' => $user->name,
-        'phone' => $user->phone ?? '',
-        'email' => $user->email ?? '',
-        'address' => $user->address ?? '',
-    ] : null;
 @endphp
 <script>
 function checkoutPage() {
-    // Kept outside the returned object so Alpine's reactivity never proxies them.
-    var mq = null;
-    var mqHandler = null;
-    var deckObserver = null;
     var receiptObjectUrl = null;
 
     var ERR = {
         name: @json(__('messages.required_field')),
         phone: @json(__('messages.required_field')),
         email: @json(__('messages.invalid_email')),
+        delivery: @json(__('messages.select_delivery_method_error')),
         area: @json(__('messages.select_delivery_area_error')),
         address: @json(__('messages.enter_delivery_address')),
         payment: @json(__('messages.select_payment_method_error')),
@@ -770,8 +682,8 @@ function checkoutPage() {
     };
 
     return {
-        deliveryMethod: '{{ old("delivery_method", "pickup") }}',
-        paymentMethod: 'cash_on_delivery',
+        deliveryMethod: @json(old('delivery_method', '')),
+        paymentMethod: @json(old('payment_method', '')),
         submitting: false,
         showSuccess: false,
         showBankAccounts: false,
@@ -781,8 +693,6 @@ function checkoutPage() {
         selectedLocationId: '',
         selectedLocationName: '',
         deliveryLocations: @json($deliveryLocations),
-        useAccountInfo: null,
-        accountUser: @json($accountUserData),
         isBulkOrder: @json($isBulkOrder),
         showFeeSelector: @json($deliverySettings['show_fee_selector']),
         totalQuantity: {{ $totalQuantity }},
@@ -794,95 +704,35 @@ function checkoutPage() {
         receiptError: '',
         receiptDragOver: false,
 
-        // --- Mobile slide deck ---
-        step: 1,
-        deckHeight: 0,
-        isMobile: false,
         summaryOpen: false,
+        contactOpen: true,
         fieldErrors: {},
-        steps: [
-            { label: @json(__('messages.contact_info')) },
-            { label: @json(__('messages.delivery_method')) },
-            { label: @json(__('messages.payment_method')) },
-        ],
-        _startX: null,
-        _startY: null,
+
+        get contactTitle() {
+            var name = (this.$refs.customerName && this.$refs.customerName.value || '').trim();
+            return name || @json(__('messages.contact_info'));
+        },
+
+        get contactLine() {
+            var phone = (this.$refs.customerPhone && this.$refs.customerPhone.value || '').trim();
+            var email = (this.$refs.customerEmail && this.$refs.customerEmail.value || '').trim();
+            return [phone, email].filter(Boolean).join(' · ');
+        },
 
         init() {
-            if (window.matchMedia) {
-                mq = window.matchMedia('(min-width: 1024px)');
-                this.isMobile = !mq.matches;
-                mqHandler = () => {
-                    this.isMobile = !mq.matches;
-                    this.$nextTick(() => this.refreshDeck());
-                };
-                if (mq.addEventListener) mq.addEventListener('change', mqHandler);
-                else if (mq.addListener) mq.addListener(mqHandler);
-            }
-
             this.$watch('deliveryMethod', (val) => {
-                if (val === 'delivery' && this.paymentMethod === 'cash_on_delivery') {
+                if (val === 'delivery') {
                     this.paymentMethod = 'bank_transfer';
+                    this.contactOpen = false;
+                } else if (val === 'pickup') {
+                    this.contactOpen = true;
                 }
-                // the address block appearing/disappearing changes the active slide's height
                 this.$nextTick(() => { if (typeof lucide !== 'undefined') lucide.createIcons(); });
-                this.$nextTick(() => this.refreshDeck());
             });
-            if (this.deliveryMethod === 'delivery' && this.paymentMethod === 'cash_on_delivery') {
+            if (this.deliveryMethod === 'delivery') {
                 this.paymentMethod = 'bank_transfer';
+                this.contactOpen = false;
             }
-
-            this.$nextTick(() => this.refreshDeck());
-        },
-
-        /** Classes for slide n: stacked blocks on desktop, one translated slide on mobile. */
-        slideCls(n) {
-            if (!this.isMobile) return n > 1 ? 'mt-6' : '';
-            var base = 'absolute top-0 left-0 w-full transition-transform duration-300 ease-out';
-            if (n === this.step) return base + ' translate-x-0';
-            return base + (n < this.step ? ' -translate-x-full' : ' translate-x-full');
-        },
-
-        measureDeck() {
-            if (!this.isMobile) { this.deckHeight = 0; return; }
-            var el = this.$refs['slide' + this.step];
-            if (!el) return;
-            var h = Math.ceil(el.getBoundingClientRect().height);
-            if (h > 0 && h !== this.deckHeight) this.deckHeight = h;
-        },
-
-        /** Re-measure and re-target the observer at the currently active slide. */
-        refreshDeck() {
-            this.measureDeck();
-            if (typeof lucide !== 'undefined') lucide.createIcons();
-            if (deckObserver) { deckObserver.disconnect(); deckObserver = null; }
-            if (!this.isMobile || typeof ResizeObserver === 'undefined') return;
-            var el = this.$refs['slide' + this.step];
-            if (!el) return;
-            var self = this;
-            deckObserver = new ResizeObserver(function () { self.measureDeck(); });
-            deckObserver.observe(el);
-        },
-
-        next() {
-            if (this.step >= 3) return;
-            if (!this.validateStep(this.step)) return;
-            this.step++;
-            this.$nextTick(() => this.refreshDeck());
-            this.scrollDeckIntoView();
-        },
-
-        prev() {
-            if (this.step <= 1) return;
-            this.step--;
-            this.$nextTick(() => this.refreshDeck());
-            this.scrollDeckIntoView();
-        },
-
-        scrollDeckIntoView() {
-            if (!this.isMobile) return;
-            var deck = this.$refs.deck;
-            if (deck) deck.scrollIntoView({ behavior: 'smooth', block: 'start' });
         },
 
         /** Pure check of the fields visible on slide n. Does not mutate state. */
@@ -898,12 +748,16 @@ function checkoutPage() {
                 if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.customer_email = ERR.email;
             }
 
-            if (n === 2 && this.deliveryMethod === 'delivery') {
-                if (this.showFeeSelector && !this.selectedLocationId) {
-                    errs.delivery_location_id = ERR.area;
+            if (n === 2) {
+                if (!this.deliveryMethod) {
+                    errs.delivery_method = ERR.delivery;
+                } else if (this.deliveryMethod === 'delivery') {
+                    if (this.showFeeSelector && !this.selectedLocationId) {
+                        errs.delivery_location_id = ERR.area;
+                    }
+                    var addr = this.$refs.deliveryAddress;
+                    if (!addr || !addr.value.trim()) errs.delivery_address = ERR.address;
                 }
-                var addr = this.$refs.deliveryAddress;
-                if (!addr || !addr.value.trim()) errs.delivery_address = ERR.address;
             }
 
             if (n === 3 && !this.paymentMethod) {
@@ -913,41 +767,17 @@ function checkoutPage() {
             return errs;
         },
 
-        /** Validates the fields the user can see on slide n. Returns true when it passes. */
-        validateStep(n) {
-            var errs = this.collectErrors(n);
-            this.fieldErrors = errs;
-
-            var firstKey = Object.keys(errs)[0];
-            if (firstKey) {
-                var self = this;
-                this.$nextTick(() => {
-                    var target = self.$refs[firstKey] || document.getElementById(firstKey);
-                    if (target && target.focus) target.focus();
-                });
+        focusField(key) {
+            var self = this;
+            if (key === 'customer_name' || key === 'customer_phone' || key === 'customer_email') {
+                this.contactOpen = true;
             }
-
-            return !firstKey;
-        },
-
-        startSwipe(e) {
-            if (!this.isMobile) return;
-            var point = e.touches ? e.touches[0] : e;
-            if (!point) return;
-            this._startX = point.clientX;
-            this._startY = point.clientY;
-        },
-
-        endSwipe(e) {
-            if (!this.isMobile || this._startX === null) { this._startX = null; return; }
-            var point = e.changedTouches ? e.changedTouches[0] : e;
-            if (!point) { this._startX = null; return; }
-            var dx = point.clientX - this._startX;
-            var dy = point.clientY - this._startY;
-            this._startX = null;
-            // only act on a clearly horizontal swipe so vertical scrolling never flips slides
-            if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
-            if (dx < 0) this.next(); else this.prev();
+            this.$nextTick(function () {
+                var target = self.$refs[key] || document.getElementById(key);
+                if (!target) return;
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (target.focus) target.focus();
+            });
         },
 
         copyAccountNumber(number, el) {
@@ -960,26 +790,6 @@ function checkoutPage() {
                     }, 1500);
                 }).catch(() => {});
             }
-        },
-
-        applyAccountInfo() {
-            if (!this.accountUser) return;
-            const nameField = document.getElementById('customer_name');
-            const phoneField = document.getElementById('customer_phone');
-            const emailField = document.getElementById('customer_email');
-            const addressField = document.getElementById('delivery_address');
-            if (nameField && this.accountUser.name) nameField.value = this.accountUser.name;
-            if (phoneField && this.accountUser.phone) phoneField.value = this.accountUser.phone;
-            if (emailField && this.accountUser.email) emailField.value = this.accountUser.email;
-            if (addressField && this.accountUser.address) addressField.value = this.accountUser.address;
-            this.fieldErrors = Object.assign({}, this.fieldErrors, {
-                customer_name: '',
-                customer_phone: '',
-                customer_email: '',
-                delivery_address: '',
-            });
-            this.useAccountInfo = true;
-            this.$nextTick(() => { if (typeof lucide !== 'undefined') lucide.createIcons(); });
         },
 
         onLocationChange() {
@@ -1094,35 +904,24 @@ function checkoutPage() {
 
             if (this.submitting) return;
 
-            // Validate every slide, not just the visible one, so a desktop submit can't
-            // skip a step. On mobile we jump to the earliest offending slide.
             var allErrs = {};
-            var firstBad = 0;
+            var firstKey = '';
             for (var i = 1; i <= 3; i++) {
                 var stepErrs = this.collectErrors(i);
-                var keys = Object.keys(stepErrs);
-                if (!keys.length) continue;
-                keys.forEach(function (k) { allErrs[k] = stepErrs[k]; });
-                if (!firstBad) firstBad = i;
+                Object.keys(stepErrs).forEach(function (k) {
+                    allErrs[k] = stepErrs[k];
+                    if (!firstKey) firstKey = k;
+                });
             }
-            if (firstBad) {
+            if (firstKey) {
                 this.fieldErrors = allErrs;
                 this.error = '';
-                if (this.isMobile && firstBad !== this.step) {
-                    this.step = firstBad;
-                    this.$nextTick(() => this.refreshDeck());
-                    this.scrollDeckIntoView();
-                }
+                this.focusField(firstKey);
                 return;
             }
 
             if (this.receiptBlocked) {
                 this.receiptError = ERR.receipt;
-                if (this.isMobile && this.step !== 3) {
-                    this.step = 3;
-                    this.$nextTick(() => this.refreshDeck());
-                    this.scrollDeckIntoView();
-                }
                 if (this.$refs.receiptUpload) {
                     this.$refs.receiptUpload.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }

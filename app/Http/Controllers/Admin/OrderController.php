@@ -142,7 +142,7 @@ class OrderController extends Controller
     {
         $this->authorizeOrderAccess($order);
 
-        $order->load(['items.item', 'processor', 'payment']);
+        $order->load(['items.item.parentItem', 'processor', 'payment']);
 
         $next = null;
         if (isset($this->nextStatus[$order->status])) {

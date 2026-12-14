@@ -210,8 +210,31 @@
                 @endif
             </h3>
         </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[700px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            @forelse($agentRevenue as $index => $agent)
+                <x-admin-mobile-row>
+                    <x-slot:summary>
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-gray-900 truncate">{{ $agent->name }}</p>
+                                <p class="text-xs text-gray-500">{{ ucfirst($agent->role) }}</p>
+                            </div>
+                            <p class="text-sm font-semibold text-emerald-700 shrink-0">₦{{ number_format($agent->revenue, 2) }}</p>
+                        </div>
+                    </x-slot:summary>
+                    <x-slot:details>
+                        <p>Paid orders: <span class="text-gray-900">{{ number_format($agent->orders_count) }}</span></p>
+                        <p>Share of total: <span class="text-gray-900">{{ $agent->percentage }}%</span></p>
+                    </x-slot:details>
+                </x-admin-mobile-row>
+            @empty
+                <div class="px-4 py-12 text-center">
+                    <p class="text-sm text-gray-500">No revenue recorded for this range.</p>
+                </div>
+            @endforelse
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-6 py-3 text-left font-medium text-gray-500">#</th>
@@ -292,8 +315,36 @@
             </div>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[900px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            @forelse($recentPaidOrders as $order)
+                <x-admin-mobile-row>
+                    <x-slot:leading>
+                        <input type="checkbox" :value="{{ $order->id }}" x-model="selectedIds" @change="allSelected = selectedIds.length === {{ $recentPaidOrders->total() }}" class="w-4 h-4 text-emerald-500 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
+                    </x-slot:leading>
+                    <x-slot:summary>
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-gray-900">#{{ $order->id }}</p>
+                                <p class="text-xs text-gray-500 truncate">{{ $order->customer_name ?? 'N/A' }}</p>
+                            </div>
+                            <p class="text-sm font-semibold text-emerald-700 shrink-0">₦{{ number_format($order->total_amount, 2) }}</p>
+                        </div>
+                    </x-slot:summary>
+                    <x-slot:details>
+                        <p>Processed by: <span class="text-gray-900">{{ $order->processor->name ?? 'System' }}</span></p>
+                        <p>Payment: <span class="text-gray-900">{{ ucfirst(str_replace('_', ' ', $order->payment_method ?? 'N/A')) }}</span></p>
+                        <p>Date: <span class="text-gray-900">{{ $order->created_at->format('M d, Y') }}</span></p>
+                        <a href="{{ route('admin.orders.show', $order) }}" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg">View order</a>
+                    </x-slot:details>
+                </x-admin-mobile-row>
+            @empty
+                <div class="px-4 py-12 text-center">
+                    <p class="text-sm text-gray-500">No paid orders yet.</p>
+                </div>
+            @endforelse
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="text-left px-2.5 py-3 w-10">

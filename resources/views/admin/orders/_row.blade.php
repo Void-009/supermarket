@@ -18,7 +18,7 @@
 
 <tr data-order-id="{{ $order->id }}" class="hover:bg-gray-50/50 transition-colors">
     <td class="px-2.5 py-4 w-10">
-        <input type="checkbox" :value="{{ $order->id }}" x-model="selectedIds" @change="syncAllSelected()" class="w-4 h-4 text-emerald-500 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
+        <input type="checkbox" :value="{{ $order->id }}" x-model="selectedIds" @change="syncAllSelected()" class="order-select w-4 h-4 text-emerald-500 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
     </td>
     <td class="px-2.5 py-4 font-semibold text-gray-900 whitespace-nowrap">#{{ $order->id }}</td>
     <td class="px-2.5 py-4 text-gray-700 max-w-[140px] break-words">{{ $order->customer_name ?? 'N/A' }}</td>

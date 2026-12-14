@@ -32,10 +32,10 @@
                     <p class="text-sm font-semibold" :class="online ? 'text-emerald-700' : 'text-red-600'">
                         POS Agent: <span x-text="online ? 'ONLINE' : 'OFFLINE'"></span>
                     </p>
-                    <p class="text-xs text-gray-500">
-                        Last seen: <span x-text="lastSeen"></span>
-                        <template x-if="version"><span x-text="' (v' + version + ')'"></span></template>
-                        &middot; Last batch: <span x-text="lastBatch"></span>
+                    <p class="text-xs text-gray-500 leading-relaxed">
+                        <span class="block sm:inline">Last seen: <span x-text="lastSeen"></span><template x-if="version"><span x-text="' (v' + version + ')'"></span></template></span>
+                        <span class="hidden sm:inline"> &middot; </span>
+                        <span class="block sm:inline">Last batch: <span x-text="lastBatch"></span></span>
                     </p>
                 </div>
             </div>
@@ -54,8 +54,8 @@
     </div>
 
     {{-- Stat Cards --}}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <a href="{{ route('admin.items.index') }}" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 block hover:border-emerald-300 hover:shadow-md transition-all min-h-[110px]">
+    <div class="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+        <a href="{{ route('admin.items.index') }}" class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-6 block hover:border-emerald-300 hover:shadow-md transition-all min-h-[110px]">
             <div class="flex items-center justify-between gap-4">
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-medium text-gray-500">Total Items</p>
@@ -67,7 +67,7 @@
             </div>
         </a>
 
-        <a href="{{ route('admin.orders.index') }}" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 block hover:border-emerald-300 hover:shadow-md transition-all min-h-[110px]">
+        <a href="{{ route('admin.orders.index') }}" class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-6 block hover:border-emerald-300 hover:shadow-md transition-all min-h-[110px]">
             <div class="flex items-center justify-between gap-4">
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-medium text-gray-500">Total Orders</p>
@@ -80,7 +80,7 @@
         </a>
 
         @if(Auth::user()->hasPermission('view_revenue'))
-        <a href="{{ route('admin.revenue.index') }}" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 block hover:border-emerald-300 hover:shadow-md transition-all min-h-[110px]">
+        <a href="{{ route('admin.revenue.index') }}" class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-6 block hover:border-emerald-300 hover:shadow-md transition-all min-h-[110px]">
             <div class="flex items-center justify-between gap-4">
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-medium text-gray-500">Total Revenue</p>
@@ -93,7 +93,7 @@
         </a>
         @endif
 
-        <a href="{{ route('admin.orders.index', ['status' => 'new']) }}" class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 block hover:border-emerald-300 hover:shadow-md transition-all min-h-[110px]">
+        <a href="{{ route('admin.orders.index', ['status' => 'new']) }}" class="bg-white rounded-xl shadow-sm border border-gray-100 p-4 sm:p-6 block hover:border-emerald-300 hover:shadow-md transition-all min-h-[110px]">
             <div class="flex items-center justify-between gap-4">
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-medium text-gray-500">Pending Orders</p>
@@ -126,29 +126,15 @@
 
     {{-- Recent Orders --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div class="px-6 py-5 border-b border-gray-100">
-            <div class="flex items-center justify-between">
+        <div class="px-4 sm:px-6 py-4 sm:py-5 border-b border-gray-100">
+            <div class="flex items-center justify-between gap-3">
                 <h3 class="text-lg font-semibold text-gray-900" style="font-family:'Poppins',sans-serif;">Recent Orders</h3>
-                <a href="{{ route('admin.orders.index') }}" class="text-sm font-medium text-emerald-600 hover:text-emerald-700 transition-colors">View all</a>
+                <a href="{{ route('admin.orders.index') }}" class="text-sm font-medium text-emerald-600 hover:text-emerald-700 transition-colors shrink-0">View all</a>
             </div>
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[600px]">
-                <thead>
-                    <tr class="border-b border-gray-100">
-                        <th class="text-left px-6 py-3 font-medium text-gray-500">Order ID</th>
-                        <th class="text-left px-6 py-3 font-medium text-gray-500">Customer</th>
-                        <th class="text-left px-6 py-3 font-medium text-gray-500">Amount</th>
-                        <th class="text-left px-6 py-3 font-medium text-gray-500">Status</th>
-                        <th class="text-left px-6 py-3 font-medium text-gray-500">Date &amp; Time</th>
-                        <th class="text-right px-6 py-3 font-medium text-gray-500">Action</th>
-                    </tr>
-                </thead>
-                <tbody id="recent-orders-body" class="divide-y divide-gray-50">
-                    @include('admin.partials.recent-orders-rows', ['recentOrders' => $recentOrders])
-                </tbody>
-            </table>
+        <div id="recent-orders-body">
+            @include('admin.partials.recent-orders-rows', ['recentOrders' => $recentOrders])
         </div>
     </div>
 </div>
@@ -263,8 +249,8 @@
         }
 
         function render(data) {
-            const tbody = document.getElementById('recent-orders-body');
-            if (!tbody) return;
+            const ordersPanel = document.getElementById('recent-orders-body');
+            if (!ordersPanel) return;
 
             const fingerprint = [
                 data.latest_id,
@@ -275,9 +261,9 @@
             if (fingerprint === lastFingerprint) return;
             lastFingerprint = fingerprint;
 
-            tbody.innerHTML = data.recent_html || '';
+            ordersPanel.innerHTML = data.recent_html || '';
             if (window.Alpine && typeof window.Alpine.initTree === 'function') {
-                window.Alpine.initTree(tbody);
+                window.Alpine.initTree(ordersPanel);
             }
             if (typeof lucide !== 'undefined') lucide.createIcons();
         }

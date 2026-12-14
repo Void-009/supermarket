@@ -160,6 +160,7 @@ return [
     'order_error' => 'Something went wrong. Please try again.',
     'network_error' => 'Network error. Please check your connection and try again.',
     'select_payment_method_error' => 'Please select a payment method.',
+    'select_delivery_method_error' => 'Please choose pickup or delivery.',
     'required_field' => 'This field is required.',
     'invalid_email' => 'Please enter a valid email address.',
     'enter_delivery_address' => 'Please enter your street address or a nearby landmark.',

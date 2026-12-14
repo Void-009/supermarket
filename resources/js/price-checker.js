@@ -1,11 +1,12 @@
-var SCANNER_VERSION = 'v16-perf';
+var SCANNER_VERSION = 'v20-type';
 window.SCANNER_VERSION = SCANNER_VERSION;
 console.log('[Barcode Scanner] Running version', SCANNER_VERSION);
 
 // Decode cadence. The old loop ran up to 5 full ZXing passes every 50ms with
-// TRY_HARDER enabled, which pinned the CPU on phones. We now decode at most two
-// candidates per tick, on a self-scheduling timeout, and only when the video
-// actually produced a new frame.
+// TRY_HARDER enabled, which pinned the CPU on phones. A normal tick still
+// decodes one or two candidates on a self-scheduling timeout. A stuck
+// currentTime no longer skips decoding forever, and a silent BarcodeDetector
+// falls through to ZXing.
 var DECODE_TICK_MS = 120;
 var RESCUE_EVERY = 5;
 var ROI_MAX_W = 900;
@@ -89,6 +90,9 @@ function getCameraList() {
  * expensive to repeat for every candidate of every tick).
  */
 function createDecoder(ZXing) {
+    // 1D shelf codes only. A failed QR attempt rotates this same picture,
+    // and the barcode reader then looks at the bars sideways and misses
+    // a code that is sitting right in front of the camera.
     var formats = [
         ZXing.BarcodeFormat.EAN_13,
         ZXing.BarcodeFormat.EAN_8,
@@ -98,8 +102,7 @@ function createDecoder(ZXing) {
         ZXing.BarcodeFormat.CODE_39,
         ZXing.BarcodeFormat.CODE_93,
         ZXing.BarcodeFormat.ITF,
-        ZXing.BarcodeFormat.RSS_14,
-        ZXing.BarcodeFormat.QR_CODE
+        ZXing.BarcodeFormat.RSS_14
     ];
     var baseHints = new Map();
     baseHints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, formats);
@@ -116,10 +119,25 @@ function createDecoder(ZXing) {
          */
         decode: function (canvas, hard) {
             var reader = hard ? readers.hard : readers.fast;
+            if (typeof reader.reset === 'function') reader.reset();
             var source = new ZXing.HTMLCanvasElementLuminanceSource(canvas);
             var bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(source));
-            var result = reader.decode(bitmap);
-            return result ? (result.text || '') : '';
+            try {
+                var result = reader.decode(bitmap);
+                if (result && result.text) return result.text;
+            } catch (e) {}
+            // Blurry, low-contrast frames from a cheap sensor often fail the
+            // local (hybrid) threshold. The global histogram is slower, so it
+            // only runs on the rescue pass.
+            if (hard && ZXing.GlobalHistogramBinarizer) {
+                try {
+                    if (typeof reader.reset === 'function') reader.reset();
+                    var soft = new ZXing.BinaryBitmap(new ZXing.GlobalHistogramBinarizer(source));
+                    var softResult = reader.decode(soft);
+                    return softResult ? (softResult.text || '') : '';
+                } catch (e2) {}
+            }
+            return '';
         }
     };
 }
@@ -150,9 +168,10 @@ function createNativeDetector() {
 }
 
 function buildCameraConstraints(deviceId, kind) {
-    // 640x480 is plenty for 1D/2D barcode decoding and is ~2.8x less pixel
-    // work per frame than the previous 1280x720 request.
-    var size = { width: { ideal: 640 }, height: { ideal: 480 } };
+    // ideal is not a minimum. A sharp phone can hand us 1280px, which is
+    // enough pixels across a barcode. A cheap camera ignores the ideal and
+    // opens at its own best mode instead of being pinned to 640x480.
+    var size = { width: { ideal: 1280 }, height: { ideal: 720 } };
     var advanced = [
         { focusMode: 'continuous' },
         { exposureMode: 'continuous' },
@@ -168,6 +187,58 @@ function buildCameraConstraints(deviceId, kind) {
         v.facingMode = { ideal: 'user' };
     }
     return { audio: false, video: v };
+}
+
+/**
+ * After the camera is open, ask a small sensor for a closer crop and for
+ * continuous focus. A 640px-wide frame with the barcode filling only part of
+ * it does not have enough pixels per bar; a modest digital zoom fixes that
+ * without asking a good camera to zoom.
+ */
+function tuneVideoTrack(track) {
+    if (!track || typeof track.getCapabilities !== 'function' || typeof track.applyConstraints !== 'function') {
+        return Promise.resolve();
+    }
+    var caps = {};
+    var settings = {};
+    try { caps = track.getCapabilities() || {}; } catch (e) { return Promise.resolve(); }
+    try { settings = track.getSettings() || {}; } catch (e) {}
+
+    var next = {};
+    var advanced = [];
+    var width = settings.width || 0;
+
+    if (caps.width && caps.width.max && width && caps.width.max > width + 80) {
+        next.width = { ideal: Math.min(caps.width.max, 1920) };
+    }
+    if (caps.height && caps.height.max && settings.height && caps.height.max > settings.height + 80) {
+        next.height = { ideal: Math.min(caps.height.max, 1080) };
+    }
+    if (caps.focusMode && caps.focusMode.indexOf && caps.focusMode.indexOf('continuous') !== -1) {
+        advanced.push({ focusMode: 'continuous' });
+    }
+    // Zoom is applied on its own. A rejected zoom must not cancel the
+    // higher-resolution request above. Some cameras use 1 = no zoom;
+    // others, including this project's test webcam, use 100 = no zoom.
+    var zoom = null;
+    if (width && width < 1000 && caps.zoom && typeof caps.zoom.max === 'number') {
+        var minZoom = typeof caps.zoom.min === 'number' ? caps.zoom.min : 1;
+        var base = minZoom >= 50 ? 100 : 1;
+        if (caps.zoom.max > base * 1.05) {
+            zoom = Math.min(caps.zoom.max, Math.max(minZoom, base * 1.6));
+        }
+    }
+    var chain = Promise.resolve();
+    if (next.width || next.height || advanced.length) {
+        if (advanced.length) next.advanced = advanced;
+        chain = track.applyConstraints(next).catch(function () {});
+    }
+    if (zoom != null) {
+        chain = chain.then(function () {
+            return track.applyConstraints({ advanced: [{ zoom: zoom }] }).catch(function () {});
+        });
+    }
+    return chain;
 }
 
 function ensureScannerStyles() {
@@ -187,12 +258,18 @@ function ensureScannerStyles() {
         '.md-switch-cam{position:absolute;top:8px;right:8px;z-index:6;background:rgba(15,23,42,.85);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:9999px;padding:4px 10px;font-size:11px;line-height:1.4;cursor:pointer;pointer-events:auto;}' +
         '.md-torch{position:absolute;top:8px;left:8px;z-index:6;background:rgba(15,23,42,.85);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:9999px;padding:4px 10px;font-size:11px;line-height:1.4;cursor:pointer;pointer-events:auto;}' +
         '.md-torch.md-on{background:#f59e0b;border-color:#fbbf24;color:#1f2937;font-weight:600;}' +
+        '.md-capture{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);z-index:6;background:#10b981;color:#04291c;border:none;border-radius:9999px;padding:8px 18px;font-size:13px;font-weight:700;line-height:1.2;cursor:pointer;pointer-events:auto;box-shadow:0 4px 14px rgba(0,0,0,.35);}' +
+        '.md-capture:disabled{opacity:.75;cursor:wait;}' +
         '.md-scanhint{position:absolute;left:8%;right:8%;bottom:8px;z-index:6;text-align:center;font-size:12px;line-height:1.4;color:#fef3c7;background:rgba(15,23,42,.75);border:1px solid rgba(251,191,36,.4);border-radius:8px;padding:6px 10px;pointer-events:none;}' +
         '.md-fallback{position:absolute;inset:0;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;text-align:center;background:#0f172a;color:#fff;}' +
         '.md-fallback p{font-size:13px;line-height:1.5;color:#cbd5e1;max-width:26rem;margin:0;}' +
         '.md-fallback-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;}' +
         '.md-fallback button{pointer-events:auto;padding:8px 14px;border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:#fff;}' +
-        '.md-fallback button.md-primary{background:#10b981;border-color:#10b981;color:#04291c;}';
+        '.md-fallback button.md-primary{background:#10b981;border-color:#10b981;color:#04291c;}' +
+        '.md-typecode{display:flex;gap:8px;align-items:center;margin-top:8px;}' +
+        '.md-typecode input{flex:1;min-width:0;border:1px solid #d1d5db;border-radius:10px;padding:10px 12px;font-size:16px;font-weight:600;letter-spacing:.03em;color:#111827;background:#fff;}' +
+        '.md-typecode input:focus{outline:2px solid #10b981;border-color:#10b981;}' +
+        '.md-typecode button{background:#10b981;color:#04291c;border:none;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:700;cursor:pointer;}';
     document.head.appendChild(style);
 }
 
@@ -289,6 +366,10 @@ function stopDecodeLoop(scan) {
         clearTimeout(scan.decodeTimer);
         scan.decodeTimer = null;
     }
+    if (scan.stillTimer) {
+        clearInterval(scan.stillTimer);
+        scan.stillTimer = null;
+    }
 }
 
 function stopScan(scan, reason) {
@@ -309,6 +390,10 @@ function stopScan(scan, reason) {
     if (scan.container) {
         try { scan.container.innerHTML = ''; } catch (e) {}
     }
+    if (scan.typeRow && scan.typeRow.parentNode) {
+        try { scan.typeRow.parentNode.removeChild(scan.typeRow); } catch (e) {}
+    }
+    scan.typeRow = null;
     if (window._scanAbort) {
         try { window._scanAbort.abort(); } catch (e) {}
         window._scanAbort = null;
@@ -464,6 +549,7 @@ function showFallback(scan, message, opts) {
     }
     div.appendChild(btns);
     el.appendChild(div);
+    addTypedCode(scan);
 }
 
 function failAttempt(scan, phase, attempt, deviceId, err) {
@@ -529,9 +615,192 @@ function failAttempt(scan, phase, attempt, deviceId, err) {
     showFallback(scan, 'The camera could not be started (' + (eName || 'unknown error') + '). Tap Try Again or scan a barcode from a photo.', { photo: true, retry: true });
 }
 
+var _stillCanvasA = null;
+var _stillCanvasB = null;
+
+function paintVideoFrame(canvas, video, sx, sy, sw, sh, dw, dh, filter) {
+    if (!canvas) canvas = document.createElement('canvas');
+    if (canvas.width !== dw || canvas.height !== dh) {
+        canvas.width = dw;
+        canvas.height = dh;
+    }
+    var ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    try { ctx.filter = filter || 'none'; } catch (e) {}
+    // A non-integer stretch changes bar widths, and an EAN code is rejected
+    // when the bars are no longer 1, 2, 3 and 4 units wide. Exact 2x is safe.
+    var exactDouble = dw === sw * 2 && dh === sh * 2;
+    ctx.imageSmoothingEnabled = !exactDouble;
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+    try { ctx.filter = 'none'; } catch (e) {}
+    return canvas;
+}
+
+/**
+ * Freeze one camera frame and read it the way a photo is read.
+ * A webcam barcode is usually a small patch in the middle of a wide
+ * picture, so this crops that band and scales it up before decoding.
+ * thorough=true adds the slower invert and full-frame passes used by
+ * the Capture button.
+ */
+function rotateStill(source, degrees) {
+    if (!source) return null;
+    var canvas = _stillCanvasB || document.createElement('canvas');
+    canvas.width = source.width;
+    canvas.height = source.height;
+    var ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    try { ctx.filter = 'none'; } catch (e) {}
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(degrees * Math.PI / 180);
+    ctx.drawImage(source, -source.width / 2, -source.height / 2);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    _stillCanvasB = canvas;
+    return canvas;
+}
+
+function readStillFrame(decoder, video, thorough) {
+    var vw = video.videoWidth;
+    var vh = video.videoHeight;
+    if (!decoder || !vw || !vh) return '';
+
+    // Native size. Do not stretch. The bars in the screenshot were already
+    // wide enough; stretching them is what made this code unreadable.
+    _stillCanvasA = paintVideoFrame(_stillCanvasA, video, 0, 0, vw, vh, vw, vh, '');
+    var text = decodeCanvasSafely(decoder, _stillCanvasA, false);
+    if (text) return text;
+
+    var angles = thorough ? [-8, 8, -15, 15, -4, 4] : [-8, 8, -4, 4];
+    var i;
+    for (i = 0; i < angles.length; i++) {
+        text = decodeCanvasSafely(decoder, rotateStill(_stillCanvasA, angles[i]), false);
+        if (text) return text;
+    }
+
+    if (!thorough) return '';
+
+    _stillCanvasA = paintVideoFrame(_stillCanvasA, video, 0, 0, vw, vh, vw, vh, 'contrast(1.25)');
+    text = decodeCanvasSafely(decoder, _stillCanvasA, false);
+    if (text) return text;
+
+    // A low-resolution camera: exact 2x keeps each bar twice as many pixels
+    // without changing the 1:2:3:4 module ratios.
+    if (vw < 1000) {
+        _stillCanvasA = paintVideoFrame(_stillCanvasA, video, 0, 0, vw, vh, vw * 2, vh * 2, '');
+        text = decodeCanvasSafely(decoder, _stillCanvasA, true);
+        if (text) return text;
+    }
+
+    _stillCanvasA = paintVideoFrame(_stillCanvasA, video, 0, 0, vw, vh, vw, vh, '');
+    return decodeCanvasSafely(decoder, _stillCanvasA, true);
+}
+
+function looksLikeCode(text) {
+    text = toDecodedText(text);
+    // A blurry webcam can trick the reader into a one-letter result.
+    // Real shelf barcodes and item ids are longer and contain a digit.
+    if (text.length >= 8) return text;
+    if (text.length >= 4 && /\d/.test(text)) return text;
+    return '';
+}
+
+function acceptStillText(scan, text) {
+    text = looksLikeCode(text);
+    if (!text || scan.cancelled) return false;
+    playScanFeedback();
+    finishScan(scan, text);
+    return true;
+}
+
+function startStillCapture(scan, decoder) {
+    scan.decoder = decoder;
+    if (scan.stillTimer) clearInterval(scan.stillTimer);
+    // About once a second, freeze the current picture and read it in full.
+    // The fast loop keeps running in between. One read is enough to type
+    // the code into the search box.
+    scan.stillTimer = window.setInterval(function () {
+        if (scan.cancelled || scan.stillBusy || !scan.videoEl || !scan.videoEl.videoWidth) return;
+        scan.stillBusy = true;
+        var text = '';
+        try { text = readStillFrame(decoder, scan.videoEl, false); } catch (e) {}
+        scan.stillBusy = false;
+        acceptStillText(scan, text);
+    }, 900);
+}
+
+function submitTypedCode(scan, raw) {
+    var text = String(raw || '').replace(/\D/g, '');
+    if (text.length < 3) {
+        showScanMessage('Type the numbers printed under the barcode.');
+        return;
+    }
+    playScanFeedback();
+    finishScan(scan, text);
+}
+
+function addTypedCode(scan) {
+    var el = scan.container;
+    if (!el || !el.parentNode || scan.typeRow) return;
+    var form = document.createElement('form');
+    form.className = 'md-typecode';
+    form.setAttribute('autocomplete', 'off');
+    var input = document.createElement('input');
+    input.type = 'tel';
+    input.inputMode = 'numeric';
+    input.placeholder = 'Numbers under the barcode';
+    input.setAttribute('aria-label', 'Numbers under the barcode');
+    input.enterKeyHint = 'search';
+    var button = document.createElement('button');
+    button.type = 'submit';
+    button.textContent = 'Find';
+    form.appendChild(input);
+    form.appendChild(button);
+    form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (!scan.cancelled) submitTypedCode(scan, input.value);
+    });
+    el.parentNode.insertBefore(form, el.nextSibling);
+    scan.typeRow = form;
+}
+
+function addCaptureButton(scan) {
+    var el = scan.container;
+    if (!el || el.querySelector('.md-capture')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'md-capture';
+    btn.textContent = 'Capture';
+    btn.addEventListener('click', function () {
+        if (scan.cancelled || scan.stillBusy || !scan.videoEl) return;
+        if (!scan.decoder) {
+            showScanMessage('The reader is still loading. Tap Capture again in a moment.');
+            return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Reading…';
+        window.setTimeout(function () {
+            if (scan.cancelled) return;
+            scan.stillBusy = true;
+            var text = '';
+            try { text = readStillFrame(scan.decoder, scan.videoEl, true); } catch (e) {}
+            scan.stillBusy = false;
+            if (acceptStillText(scan, text)) return;
+            btn.disabled = false;
+            btn.textContent = 'Capture';
+            showScanMessage('The bars were not read. Type the numbers printed under the barcode.');
+        }, 40);
+    });
+    el.appendChild(btn);
+}
+
 function startDecodeLoop(scan, ZXing) {
     if (scan.cancelled) return;
     var decoder = createDecoder(ZXing);
+    scan.decoder = decoder;
+    startStillCapture(scan, decoder);
     var canvases = {
         roi: document.createElement('canvas'),
         roiLow: document.createElement('canvas'),
@@ -541,8 +810,10 @@ function startDecodeLoop(scan, ZXing) {
     };
     var tick = 0;
     var lastVideoTime = -1;
+    var lastDecodeAt = 0;
     var nativeBroken = false;
     var nativeBusy = false;
+    var nativeMisses = 0;
     var reportedError = false;
     var startedAt = Date.now();
     var hintShown = false;
@@ -556,7 +827,7 @@ function startDecodeLoop(scan, ZXing) {
         hintShown = true;
         hintEl = document.createElement('div');
         hintEl.className = 'md-scanhint';
-        hintEl.textContent = 'No barcode found — hold the code closer and keep it steady';
+        hintEl.textContent = 'If the picture stays blurry, type the numbers under the barcode.';
         scan.container.appendChild(hintEl);
     }
 
@@ -586,25 +857,30 @@ function startDecodeLoop(scan, ZXing) {
             return;
         }
 
-        // Only decode when the camera actually delivered a new frame.
-        if (video.currentTime === lastVideoTime) {
+        // Prefer a new camera frame, but some phones never advance
+        // video.currentTime for a live stream. Skipping those forever left
+        // the scan line moving while nothing was actually read.
+        var now = (window.performance && performance.now) ? performance.now() : Date.now();
+        var freshFrame = video.currentTime !== lastVideoTime;
+        if (!freshFrame && now - lastDecodeAt < 280) {
             schedule();
             return;
         }
-        lastVideoTime = video.currentTime;
+        if (freshFrame) lastVideoTime = video.currentTime;
+        lastDecodeAt = now;
 
         try {
-            if (!nativeBroken && scan.nativeDetector) {
-                // detect() is async, so a plain schedule() would let calls pile
-                // up on a slow device. Only ever keep one in flight.
-                if (nativeBusy) { schedule(); return; }
+            if (!nativeBroken && scan.nativeDetector && !nativeBusy) {
+                // detect() is async, so only ever keep one call in flight.
                 nativeBusy = true;
                 scan.nativeDetector.detect(video).then(function (codes) {
                     if (scan.cancelled) return;
                     var first = codes && codes.length ? toDecodedText(codes[0]) : '';
-                    if (first) {
+                    if (looksLikeCode(first)) {
                         playScanFeedback();
-                        finishScan(scan, first);
+                        finishScan(scan, looksLikeCode(first));
+                    } else {
+                        nativeMisses++;
                     }
                 }).catch(function (e) {
                     // One failure is enough: fall back to ZXing for the session.
@@ -616,6 +892,11 @@ function startDecodeLoop(scan, ZXing) {
                 }).then(function () {
                     nativeBusy = false;
                 });
+            }
+            // A weak camera makes BarcodeDetector return an empty list on
+            // every frame without throwing. After a short run of misses,
+            // also run ZXing, which can try harder on a soft image.
+            if (!nativeBroken && scan.nativeDetector && nativeMisses < 6 && (Date.now() - startedAt) < 1500) {
                 schedule();
                 return;
             }
@@ -623,9 +904,9 @@ function startDecodeLoop(scan, ZXing) {
             var extra = rotation[tick % rotation.length];
             var text = decodeCandidates(decoder, canvases, video, vw, vh, extra, tick % RESCUE_EVERY === 0);
             tick++;
-            if (text) {
+            if (looksLikeCode(text)) {
                 playScanFeedback();
-                finishScan(scan, toDecodedText(text));
+                finishScan(scan, looksLikeCode(text));
                 return;
             }
         } catch (e) {
@@ -689,16 +970,32 @@ function decodeCandidates(decoder, canvases, video, vw, vh, extra, allowRescue) 
     var rw = Math.round(vw * 0.88);
     var rh = Math.round(vh * 0.84);
 
-    var roiW = Math.min(rw, ROI_MAX_W);
+    // Keep the camera's own pixels. Shrinking 1280 down to 900 changes the
+    // bar widths and an EAN code stops matching.
+    var roiW = rw > 1400 ? 1400 : rw;
     var roiH = Math.max(1, Math.round(rh * (roiW / rw)));
     drawToCanvas(canvases.roi, video, rx, ry, rw, rh, roiW, roiH);
     text = decodeCanvasSafely(decoder, canvases.roi, false);
     if (text) return text;
 
-    var fullW = Math.min(vw, FULL_MAX_W);
+    var fullW = vw > 1400 ? 1400 : vw;
     var fullH = Math.max(1, Math.round(vh * (fullW / vw)));
 
-    if (extra === 'roiLow' && roiW > 560) {
+    if (allowRescue) {
+        text = decodeCanvasSafely(decoder, canvases.roi, true);
+        if (text) return text;
+        var roiCtx = canvases.roi.getContext('2d');
+        if (roiCtx) {
+            try { roiCtx.filter = 'contrast(1.45) brightness(1.12)'; } catch (e) {}
+            roiCtx.drawImage(video, rx, ry, rw, rh, 0, 0, canvases.roi.width, canvases.roi.height);
+            try { roiCtx.filter = 'none'; } catch (e) {}
+            text = decodeCanvasSafely(decoder, canvases.roi, true);
+            if (text) return text;
+        }
+    }
+
+    // Shrinking a frame that is already small merges the bars together.
+    if (extra === 'roiLow' && roiW > 900) {
         var lowW = Math.max(400, Math.round(roiW * 0.6));
         var lowH = Math.max(1, Math.round(roiH * (lowW / roiW)));
         drawToCanvas(canvases.roiLow, video, rx, ry, rw, rh, lowW, lowH);
@@ -738,6 +1035,7 @@ function startLiveScanner(scan, attempt, deviceId) {
     var el = scan.container;
     if (!el) { try { scan.reject('Scanner area not found'); } catch (e) {} return; }
     el.innerHTML = '';
+    addTypedCode(scan);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         showFallback(scan, 'This browser does not support in-page camera scanning. You can scan a barcode from a photo instead.', { photo: true });
         return;
@@ -756,6 +1054,8 @@ function startLiveScanner(scan, attempt, deviceId) {
             return;
         }
         scan.currentStream = stream;
+        var track = stream.getVideoTracks && stream.getVideoTracks()[0];
+        if (track) tuneVideoTrack(track);
         el.innerHTML = '';
         var video = document.createElement('video');
         video.setAttribute('playsinline', '');
@@ -767,6 +1067,7 @@ function startLiveScanner(scan, attempt, deviceId) {
         scan.videoEl = video;
         window._scannerInstance = { stop: function () { stopScan(scan, 'Cancelled'); }, _scan: scan };
         addScanOverlays(scan);
+        addCaptureButton(scan);
         enrichCameraList(scan);
         addTorchButton(scan);
         var playP = video.play();

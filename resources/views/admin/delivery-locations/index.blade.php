@@ -51,8 +51,47 @@
 
     {{-- Locations Table --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[700px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            @forelse($locations as $location)
+                <x-admin-mobile-row>
+                    <x-slot:leading>
+                        <input type="checkbox" :value="{{ $location->id }}" x-model="selectedIds" class="w-4 h-4 text-emerald-500 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
+                    </x-slot:leading>
+                    <x-slot:summary>
+                        <div class="flex items-start justify-between gap-3">
+                            <p class="text-sm font-semibold text-gray-900 truncate">{{ $location->name }}</p>
+                            <p class="text-sm font-semibold text-gray-900 shrink-0">₦{{ number_format($location->cost, 2) }}</p>
+                        </div>
+                    </x-slot:summary>
+                    <x-slot:details>
+                        @if($location->description)
+                            <p>{{ $location->description }}</p>
+                        @endif
+                        <p>Motorcycle: <span class="text-gray-900">₦{{ number_format($location->motorcycle_rate, 2) }}</span></p>
+                        <p>Truck: <span class="text-gray-900">₦{{ number_format($location->truck_rate, 2) }}</span></p>
+                        <p>Orders: <span class="text-gray-900">{{ $location->orders_count ?? 0 }}</span> · Sort: <span class="text-gray-900">{{ $location->sort_order }}</span></p>
+                        <p>
+                            @if($location->is_active)
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
+                            @else
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-gray-200">Inactive</span>
+                            @endif
+                        </p>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            <button type="button" @click="openEditModal(@js($location))" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Edit</button>
+                            <button type="button" @click="deleteLocation({{ $location->id }})" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg">Delete</button>
+                        </div>
+                    </x-slot:details>
+                </x-admin-mobile-row>
+            @empty
+                <div class="px-4 py-12 text-center">
+                    <i data-lucide="map-pin" class="w-12 h-12 text-gray-300 mx-auto mb-3"></i>
+                    <p class="text-sm text-gray-500">No delivery locations yet.</p>
+                </div>
+            @endforelse
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-3 py-3 w-10">

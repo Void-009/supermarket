@@ -160,6 +160,7 @@ return [
     'order_error' => 'Wani abu bai tafi da daidai ba. Da fatan za a sake gwadawa.',
     'network_error' => 'Matsalar intanet. Da fatan za a duba hanyar sadarwarku sannan ku sake gwadawa.',
     'select_payment_method_error' => 'Da fatan za a zaɓi hanyar biyan kuɗi.',
+    'select_delivery_method_error' => 'Da fatan za a zaɓi hanyar isar da oda.',
     'required_field' => 'Wannan filin na da matuƙar muhimmanci (dole a cike).',
     'invalid_email' => 'Da fatan za a shigar da ingantaccen adireshin imel.',
     'enter_delivery_address' => 'Da fatan za a shigar da adireshin gida ko sanannen wuri.',

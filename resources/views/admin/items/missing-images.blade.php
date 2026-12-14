@@ -101,8 +101,42 @@
             @endif
         </div>
 
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[900px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            @forelse($items as $item)
+                @php
+                    $isVariation = $item->isVariation();
+                    $stock = $isVariation ? $item->effectiveQuantity() : (int) $item->quantity;
+                    $stockColor = $stock > 10 ? 'text-emerald-700' : ($stock > 0 ? 'text-yellow-700' : 'text-red-700');
+                @endphp
+                <x-admin-mobile-row data-upload-card>
+                    <x-slot:summary>
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-gray-900 truncate">{{ $item->display_name }}</p>
+                                <p class="text-xs text-gray-500 truncate">{{ $item->category->name ?? 'N/A' }}</p>
+                            </div>
+                            <span class="text-sm font-medium {{ $stockColor }} shrink-0">{{ number_format($stock) }}</span>
+                        </div>
+                    </x-slot:summary>
+                    <x-slot:details>
+                        <p class="break-all">{{ $item->pos_item_id ?: $item->slug }}</p>
+                        <p>Price: <span class="text-gray-900">₦{{ number_format($item->selling_price, 2) }}</span></p>
+                        <p>Added: <span class="text-gray-900">{{ $item->created_at?->diffForHumans() ?? '—' }}</span></p>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            <button type="button" data-upload-button onclick="document.getElementById('missing-image-input-m-{{ $item->id }}').click()" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-semibold text-white bg-emerald-500 rounded-lg">Upload</button>
+                            <input type="file" id="missing-image-input-m-{{ $item->id }}" accept="image/*" class="hidden" onchange="uploadMissingImage({{ $item->id }}, this, '{{ route('admin.items.update', $item) }}')">
+                            <a href="{{ route('admin.items.index', ['search' => $item->display_name ?: $item->name]) }}" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Edit</a>
+                        </div>
+                    </x-slot:details>
+                </x-admin-mobile-row>
+            @empty
+                <div class="px-4 py-12 text-center">
+                    <p class="text-sm text-gray-500">No items without images.</p>
+                </div>
+            @endforelse
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-3 py-3 text-left font-medium text-gray-500">Image</th>
@@ -231,7 +265,7 @@
         const file = input.files && input.files[0];
         if (!file) return;
 
-        const row = input.closest('tr');
+        const row = input.closest('tr') || input.closest('[data-upload-card]');
         const button = row ? row.querySelector('[data-upload-button]') : null;
         const originalLabel = button ? button.innerHTML : '';
 

@@ -576,6 +576,9 @@ class PosSyncService
      *  - a variation is only hidden as MISSING when its PARENT is present in
      *    the same export (if the parent is absent we simply have not seen
      *    that family yet);
+     *  - a parent left out of the export is still present when one of its
+     *    pack ids (parent@pack) is listed. PHP POS items/data returns the
+     *    pack and omits the parent; that omission must not hide the family;
      *  - a product (a row with no parent) is only hidden as MISSING when
      *    the till itself created it, i.e. it carries a sync timestamp.
      *    Products typed in by hand on this website belong to the website and
@@ -660,9 +663,21 @@ class PosSyncService
         //               marker here would protect every hand-typed stale
         //               carton, which is the exact duplicate this exists to
         //               remove.
+        // items/data lists a pack as "1001@3923" and omits the parent "1001".
+        // The parent is still in the till for as long as one of its packs is
+        // in this export, so the family must not be hidden for that omission.
+        $parentsImpliedByVariations = [];
+        foreach (array_keys($seenLookup) as $seenId) {
+            if (! str_contains((string) $seenId, '@')) {
+                continue;
+            }
+            $parentsImpliedByVariations[explode('@', (string) $seenId, 2)[0]] = true;
+        }
+
         $absentProducts = $candidates->filter(fn (Item $i) => $i->parent_item_number === null
             && $i->owned_by_pos
-            && ! isset($seenLookup[$i->pos_item_id]));
+            && ! isset($seenLookup[$i->pos_item_id])
+            && ! isset($parentsImpliedByVariations[$i->pos_item_id]));
 
         $absentVariations = $candidates->filter(fn (Item $i) => $i->parent_item_number !== null
             && ! isset($seenLookup[$i->pos_item_id])

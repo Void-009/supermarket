@@ -158,7 +158,8 @@ class SearchController extends Controller
             if ($parent && $isVariation && $options->doesntContain("id", $parent->id)) {
                 $options->prepend($this->parentOption($parent));
             }
-            $stock = $parent && $isVariation ? (int) $parent->quantity : (int) $item->quantity;
+            $matched = $options->first(fn ($option) => (int) $option["id"] === (int) $item->id);
+            $stock = $matched ? (int) $matched["stock"] : max(0, (int) $item->quantity);
             $isBulky = $parent && $isVariation ? (bool) $parent->is_bulky : (bool) $item->is_bulky;
 
             return [

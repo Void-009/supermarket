@@ -51,8 +51,49 @@
 
     {{-- Categories Table --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[800px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            @forelse($categories as $category)
+                <x-admin-mobile-row>
+                    <x-slot:leading>
+                        <input type="checkbox" :value="{{ $category->id }}" x-model="selectedIds" class="w-4 h-4 text-emerald-500 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
+                    </x-slot:leading>
+                    <x-slot:summary>
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-gray-900 truncate">{{ $category->name }}</p>
+                                <p class="text-xs text-gray-400 font-mono truncate">{{ $category->slug }}</p>
+                            </div>
+                            @if($category->is_active)
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">Active</span>
+                            @else
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200 shrink-0">Inactive</span>
+                            @endif
+                        </div>
+                    </x-slot:summary>
+                    <x-slot:details>
+                        @if($category->description)
+                            <p>{{ $category->description }}</p>
+                        @endif
+                        <p>Items: <span class="text-gray-900">{{ $category->items_count ?? 0 }}</span></p>
+                        <p>Orders: <span class="text-gray-900">{{ $category->ordered_count ?? 0 }}</span></p>
+                        @if($category->show_on_home)
+                            <p><span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-sky-50 text-sky-700 border border-sky-200">Shown on home</span></p>
+                        @endif
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            <button type="button" @click="openEditModal(@js($category), @js($category->images))" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Edit</button>
+                            <button type="button" @click="deleteCategory({{ $category->id }})" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg">Delete</button>
+                        </div>
+                    </x-slot:details>
+                </x-admin-mobile-row>
+            @empty
+                <div class="px-4 py-12 text-center">
+                    <i data-lucide="grid-3x3" class="w-12 h-12 text-gray-300 mx-auto mb-3"></i>
+                    <p class="text-sm text-gray-500">No categories yet.</p>
+                </div>
+            @endforelse
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-6 py-3 w-10">

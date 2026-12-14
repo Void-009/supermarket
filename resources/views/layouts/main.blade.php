@@ -49,9 +49,75 @@
             .no-print { display: none !important; }
             .no-print * { display: none !important; }
         }
+
+        /* Checkout on a phone is one screen: hide the store chrome so the form can use the height. */
+        @media (max-width: 1023px) {
+            body.checkout-fit {
+                height: 100dvh;
+                overflow: hidden;
+            }
+            body.checkout-fit .checkout-hide-phone {
+                display: none !important;
+            }
+            body.checkout-fit main {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+            }
+            body.checkout-fit .checkout-fit-root,
+            body.checkout-fit .checkout-form {
+                flex: 1 1 auto;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+            }
+            body.checkout-fit .checkout-fields {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow-x: hidden;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+            body.checkout-fit .checkout-fields .bg-white {
+                padding: 0.5rem;
+            }
+        }
+        .checkout-span { grid-column: 1 / -1; }
+        @media (max-width: 1023px) {
+            .phone-drawer { width: 4.25rem !important; overflow: visible; }
+            .phone-drawer .drawer-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+            .phone-drawer .drawer-item { justify-content: center; gap: 0; padding-left: 0.35rem; padding-right: 0.35rem; }
+            .phone-drawer .drawer-label,
+            .phone-drawer .drawer-hide {
+                position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+                overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+            }
+            .drawer-tip {
+                position: fixed; z-index: 1000; transform: translateY(-50%);
+                padding: 0.35rem 0.7rem; border-radius: 0.65rem;
+                background: #0f172a; color: #fff; font-size: 0.8125rem; font-weight: 600;
+                line-height: 1.2; white-space: nowrap; pointer-events: none;
+                box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35); border: 1px solid rgba(255,255,255,0.1);
+            }
+            .drawer-tip[hidden] { display: none !important; }
+            .drawer-flyout {
+                position: fixed; left: 4.75rem; z-index: 1000;
+                width: min(13.5rem, calc(100vw - 5.5rem)); max-height: 46vh; overflow-y: auto;
+                background: #0f172a; color: #e2e8f0; border-radius: 0.85rem; padding: 0.35rem;
+                box-shadow: 0 12px 32px rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,0.08);
+            }
+        }
+        @media (min-width: 1024px) {
+            .checkout-stack { grid-template-columns: minmax(0, 1fr); }
+            .checkout-contact-toggle { display: none !important; }
+            .checkout-contact-body { display: block !important; }
+        }
     </style>
 </head>
-<body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col overflow-x-hidden">
+<body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col overflow-x-hidden{{ request()->routeIs('checkout.index') ? ' checkout-fit' : '' }}">
 
     <script>
         window.__isLoggedIn = {{ Auth::check() ? 'true' : 'false' }};
@@ -60,7 +126,7 @@
     </script>
 
     {{-- Top Announcement Bar --}}
-    <div class="bg-emerald-500 text-white text-center text-xs sm:text-sm py-2 px-3 sm:px-4 font-medium tracking-wide">
+    <div class="checkout-hide-phone bg-emerald-500 text-white text-center text-xs sm:text-sm py-2 px-3 sm:px-4 font-medium tracking-wide">
         <span class="inline-flex items-center justify-center gap-1.5 sm:gap-2">
             <i data-lucide="truck" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"></i>
             <span class="truncate">{{ __('messages.free_delivery') }}</span>
@@ -185,13 +251,21 @@
                                 </div>
                                 <div class="flex-1 min-w-0">
                                     <p class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></p>
-                                    <p class="text-xs text-gray-500">
-                                        <span x-text="'\u20A6' + Number(item.selling_price).toLocaleString(undefined, {minimumFractionDigits:2})"></span>
-                                        <template x-if="item.category">
-                                            <span x-text="' &middot; ' + item.category" class="text-emerald-600"></span>
-                                        </template>
+                                    <p class="text-xs truncate">
+                                        <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
+                                        <span class="text-gray-300"> · </span>
+                                        <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
                                     </p>
                                 </div>
+                                <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
+                                </template>
+                                <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
+                                </template>
+                                <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
+                                </template>
                                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                             </button>
                         </template>
@@ -311,7 +385,7 @@
             </div>
 
             {{-- Mobile Row 2: Search (with category selector) --}}
-            <div class="relative lg:hidden pb-3" x-data="liveSearch({ scannerContainerId: 'mobileHeaderScanTarget' })" @click.outside="close()">
+            <div class="checkout-hide-phone relative lg:hidden pb-3" x-data="liveSearch({ scannerContainerId: 'mobileHeaderScanTarget' })" @click.outside="close()">
                 <div class="w-full flex bg-white rounded-xl overflow-hidden shadow-sm focus-within:ring-2 focus-within:ring-emerald-500">
                     <select x-model="category" @change="search()" class="shrink-0 bg-gray-100 border-r border-gray-200 text-xs sm:text-sm text-gray-700 px-2 py-2 focus:outline-none max-w-[6.5rem] cursor-pointer">
                         <option value="">{{ __('messages.all_categories') }}</option>
@@ -387,13 +461,21 @@
                             </div>
                             <div class="flex-1 min-w-0">
                                 <p class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></p>
-                                <p class="text-xs text-gray-500">
-                                    <span x-text="'\u20A6' + Number(item.selling_price).toLocaleString(undefined, {minimumFractionDigits:2})"></span>
-                                    <template x-if="item.category">
-                                        <span x-text="' &middot; ' + item.category" class="text-emerald-600"></span>
-                                    </template>
+                                <p class="text-xs truncate">
+                                    <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
+                                    <span class="text-gray-300"> · </span>
+                                    <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
                                 </p>
                             </div>
+                            <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
+                            </template>
+                            <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
+                            </template>
+                            <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
+                            </template>
                             <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                         </button>
                     </template>
@@ -426,7 +508,7 @@
         </div>
 
         {{-- Category Bar: horizontal quick links --}}
-        <div class="border-t border-white/10 bg-slate-900">
+        <div class="checkout-hide-phone border-t border-white/10 bg-slate-900">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="flex items-center gap-1 overflow-x-auto py-2" data-hscroll style="scrollbar-width:none;">
                     <a href="{{ route('shop.index') }}" class="shrink-0 px-3 py-1.5 text-xs sm:text-sm font-semibold text-emerald-400 hover:bg-white/10 hover:text-emerald-300 rounded-full whitespace-nowrap transition-colors">{{ __('messages.all_categories') }}</a>
@@ -446,92 +528,86 @@
             {{-- Backdrop --}}
             <div class="absolute inset-0 bg-black/50" @click="mobileOpen = false"></div>
             {{-- Drawer Panel --}}
-            <div class="absolute inset-y-0 left-0 w-80 max-w-[85vw] bg-slate-900 shadow-2xl overflow-y-auto">
-                <div class="p-6">
-                    <div class="flex items-center justify-between mb-8">
-                        <a href="{{ route('home') }}" class="flex items-center gap-2">
-                            <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="M-DELIGHT" class="w-8 h-8 rounded-full object-cover border border-emerald-400">
-                            <span class="text-lg font-extrabold text-white" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
-                        </a>
-                        <button @click="mobileOpen = false" class="p-2 text-gray-400 hover:text-white">
-                            <i data-lucide="x" class="w-5 h-5"></i>
-                        </button>
-                    </div>
-
-                    {{-- Mobile Nav Links --}}
-                    <nav class="space-y-1">
-                        <a href="{{ route('home') }}" class="flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium">
-                            <i data-lucide="home" class="w-5 h-5"></i> {{ __('messages.home') }}
-                        </a>
-                        <a href="{{ route('shop.index') }}" class="flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium">
-                            <i data-lucide="shopping-bag" class="w-5 h-5"></i> {{ __('messages.shop') }}
-                        </a>
-                        <a href="{{ route('price-checker.index') }}" class="flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium">
-                            <i data-lucide="search" class="w-5 h-5"></i> Price Checker
-                        </a>
-                        <div x-data="{ showCats: false }">
-                            <button @click="showCats = !showCats" class="flex items-center justify-between w-full px-4 py-3 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium">
-                                <span class="flex items-center gap-3"><i data-lucide="grid-3x3" class="w-5 h-5"></i> {{ __('messages.categories') }}</span>
-                                <i data-lucide="chevron-down" class="w-4 h-4 transition-transform" :class="showCats && 'rotate-180'"></i>
-                            </button>
-                            <div x-show="showCats" x-cloak x-transition class="ml-6 mt-1 space-y-0.5 max-h-48 overflow-y-auto">
-                                @foreach($navCategories as $cat)
-                                    <a href="{{ route('shop.index', ['category' => $cat->slug]) }}" class="category-name block px-4 py-2 text-sm text-gray-400 hover:text-emerald-400 hover:bg-white/5 rounded-lg transition-colors">
-                                        {{ $cat->title_name }}
-                                    </a>
-                                @endforeach
-                            </div>
-                        </div>
-                    </nav>
-
-                    <hr class="my-6 border-white/10">
-
-                    {{-- Mobile Language Switcher --}}
-                    <div class="px-4 mb-4">
-                        <div class="text-xs text-gray-500 uppercase tracking-wider font-semibold mb-2">{{ __('messages.language') }}</div>
-                        <div class="flex items-center gap-2">
-                            <a href="{{ route('lang.switch', 'en') }}" class="flex-1 text-center px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ app()->getLocale() === 'en' ? 'bg-emerald-500 text-white' : 'bg-white/10 text-gray-400 hover:text-white hover:bg-white/15' }}">EN</a>
-                            <a href="{{ route('lang.switch', 'ha') }}" class="flex-1 text-center px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ app()->getLocale() === 'ha' ? 'bg-emerald-500 text-white' : 'bg-white/10 text-gray-400 hover:text-white hover:bg-white/15' }}">HA</a>
-                        </div>
-                    </div>
-
-                    <hr class="my-6 border-white/10">
-
-                    {{-- Mobile Auth --}}
-                    @auth
-                        <div class="space-y-1">
-                            <div class="px-4 py-2 text-xs text-gray-500 uppercase tracking-wider font-semibold">{{ __('messages.account') }}</div>
-                            @if(Auth::user()->isAdminOrAgent())
-                                    <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors">
-                                        <i data-lucide="layout-dashboard" class="w-5 h-5"></i> {{ __('messages.dashboard') }}
-                                </a>
-                            @endif
-                            <a href="{{ route('customer.orders') }}" class="flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors">
-                                <i data-lucide="package" class="w-5 h-5"></i> {{ __('messages.my_orders') }}
-                            </a>
-                            <button @click="togglePushNotifications()" class="w-full flex items-center gap-3 px-4 py-3 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors" x-data="pushNotifyBtn()" x-init="init()">
-                                <template x-if="subscribed">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-emerald-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
-                                </template>
-                                <template x-if="!subscribed">
-                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-gray-500" fill="currentColor" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68c-.24.06-.47.15-.69.23L18 14.18V16zm-2.27-8.73L18 9.9V16H5.58L16.9 4.68l.83.83zM2.1 3.51l2.84 2.84C4.35 7.34 4 8.62 4 10v5l-2 2v1h13.73l2 2L21 21.73 22.49 20.1 3.51 2.1 2.1 3.51z"/></svg>
-                                </template>
-                                <span x-text="subscribed ? 'Notifications On' : 'Enable Notifications'"></span>
-                            </button>
-                            <form method="POST" action="{{ route('logout') }}">
-                                @csrf
-                                <button type="submit" class="w-full flex items-center gap-3 px-4 py-3 text-red-400 hover:bg-red-500/10 rounded-xl transition-colors">
-                                    <i data-lucide="log-out" class="w-5 h-5"></i> {{ __('messages.logout') }}
-                                </button>
-                            </form>
-                        </div>
-                    @else
-                        <div class="space-y-3">
-                            <a href="{{ route('login') }}" class="block w-full text-center px-4 py-3 border border-white/20 text-gray-300 hover:bg-white/10 rounded-xl transition-colors font-medium">{{ __('messages.login') }}</a>
-                            <a href="{{ route('register') }}" class="block w-full text-center px-4 py-3 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl transition-colors font-semibold">{{ __('messages.register') }}</a>
-                        </div>
-                    @endauth
+            <div class="phone-drawer absolute inset-y-0 left-0 w-80 bg-slate-900 shadow-2xl flex flex-col">
+                <div class="flex flex-col items-center gap-1 py-2 border-b border-white/10">
+                    <a href="{{ route('home') }}" class="drawer-item flex items-center justify-center p-1">
+                        <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="" class="w-8 h-8 rounded-full object-cover border border-emerald-400">
+                        <span class="drawer-label">M-DELIGHT</span>
+                    </a>
+                    <button type="button" @click="mobileOpen = false" class="drawer-item flex items-center justify-center p-2 text-gray-400 hover:text-white">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                        <span class="drawer-label">Close</span>
+                    </button>
                 </div>
+
+                <nav class="drawer-scroll px-1.5 py-2 space-y-1">
+                    <a href="{{ route('home') }}" class="drawer-item flex items-center gap-3 px-3 py-2.5 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium">
+                        <i data-lucide="home" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">{{ __('messages.home') }}</span>
+                    </a>
+                    <a href="{{ route('shop.index') }}" class="drawer-item flex items-center gap-3 px-3 py-2.5 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium">
+                        <i data-lucide="shopping-bag" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">{{ __('messages.shop') }}</span>
+                    </a>
+                    <a href="{{ route('price-checker.index') }}" class="drawer-item flex items-center gap-3 px-3 py-2.5 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium">
+                        <i data-lucide="search" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Price Checker</span>
+                    </a>
+                    <div x-data="{ showCats: false, top: 80 }" @click.outside="showCats = false">
+                        <button type="button" @click="showCats = !showCats; top = $event.currentTarget.getBoundingClientRect().top" class="drawer-item flex items-center w-full px-3 py-2.5 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium" :class="showCats && 'bg-white/10 text-white'">
+                            <i data-lucide="grid-3x3" class="w-5 h-5 shrink-0"></i>
+                            <span class="drawer-label">{{ __('messages.categories') }}</span>
+                        </button>
+                        <div x-show="showCats" x-cloak class="drawer-flyout" :style="'top:' + top + 'px'">
+                            @foreach($navCategories as $cat)
+                                <a href="{{ route('shop.index', ['category' => $cat->slug]) }}" class="category-name block px-3 py-2 text-sm text-gray-300 hover:text-emerald-400 hover:bg-white/5 rounded-lg transition-colors">
+                                    {{ $cat->title_name }}
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <div x-data="{ showLang: false, top: 80 }" @click.outside="showLang = false">
+                        <button type="button" @click="showLang = !showLang; top = $event.currentTarget.getBoundingClientRect().top" class="drawer-item flex items-center w-full px-3 py-2.5 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium" :class="showLang && 'bg-white/10 text-white'">
+                            <i data-lucide="globe" class="w-5 h-5 shrink-0"></i>
+                            <span class="drawer-label">{{ __('messages.language') }}</span>
+                        </button>
+                        <div x-show="showLang" x-cloak class="drawer-flyout" :style="'top:' + top + 'px'">
+                            <a href="{{ route('lang.switch', 'en') }}" class="block px-3 py-2 text-sm rounded-lg transition-colors {{ app()->getLocale() === 'en' ? 'text-emerald-400 bg-white/5' : 'text-gray-300 hover:text-white hover:bg-white/5' }}">English</a>
+                            <a href="{{ route('lang.switch', 'ha') }}" class="block px-3 py-2 text-sm rounded-lg transition-colors {{ app()->getLocale() === 'ha' ? 'text-emerald-400 bg-white/5' : 'text-gray-300 hover:text-white hover:bg-white/5' }}">Hausa</a>
+                        </div>
+                    </div>
+
+                    @auth
+                        @if(Auth::user()->isAdminOrAgent())
+                        <a href="{{ route('admin.dashboard') }}" class="drawer-item flex items-center gap-3 px-3 py-2.5 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors">
+                            <i data-lucide="layout-dashboard" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">{{ __('messages.dashboard') }}</span>
+                        </a>
+                        @endif
+                        <a href="{{ route('customer.orders') }}" class="drawer-item flex items-center gap-3 px-3 py-2.5 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors">
+                            <i data-lucide="package" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">{{ __('messages.my_orders') }}</span>
+                        </a>
+                        <button type="button" @click="togglePushNotifications()" class="drawer-item w-full flex items-center gap-3 px-3 py-2.5 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors" x-data="pushNotifyBtn()" x-init="init()">
+                            <template x-if="subscribed">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-emerald-400 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
+                            </template>
+                            <template x-if="!subscribed">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-gray-500 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68c-.24.06-.47.15-.69.23L18 14.18V16zm-2.27-8.73L18 9.9V16H5.58L16.9 4.68l.83.83zM2.1 3.51l2.84 2.84C4.35 7.34 4 8.62 4 10v5l-2 2v1h13.73l2 2L21 21.73 22.49 20.1 3.51 2.1 2.1 3.51z"/></svg>
+                            </template>
+                            <span class="drawer-label" x-text="subscribed ? 'Notifications On' : 'Enable Notifications'"></span>
+                        </button>
+                        <form method="POST" action="{{ route('logout') }}">
+                            @csrf
+                            <button type="submit" class="drawer-item w-full flex items-center gap-3 px-3 py-2.5 text-red-400 hover:bg-red-500/10 rounded-xl transition-colors">
+                                <i data-lucide="log-out" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">{{ __('messages.logout') }}</span>
+                            </button>
+                        </form>
+                    @else
+                        <a href="{{ route('login') }}" class="drawer-item flex items-center gap-3 px-3 py-2.5 text-gray-300 hover:bg-white/10 hover:text-white rounded-xl transition-colors font-medium">
+                            <i data-lucide="log-in" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">{{ __('messages.login') }}</span>
+                        </a>
+                        <a href="{{ route('register') }}" class="drawer-item flex items-center gap-3 px-3 py-2.5 text-emerald-400 hover:bg-emerald-500/10 rounded-xl transition-colors font-semibold">
+                            <i data-lucide="user-plus" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">{{ __('messages.register') }}</span>
+                        </a>
+                    @endauth
+                </nav>
             </div>
         </div>
     </header>
@@ -542,7 +618,7 @@
     </main>
 
     {{-- Footer --}}
-    <footer class="bg-slate-900 text-gray-400 mt-auto">
+    <footer class="checkout-hide-phone bg-slate-900 text-gray-400 mt-auto">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-10">
 
@@ -1027,6 +1103,14 @@
                     return this.isPacked(o) ? label + ' \u00b7 pack of ' + o.unit_quantity : label;
                 },
 
+                /** Always a number the customer can read, even for a single unit. */
+                availableText(o) {
+                    var line = this.stockLine(o);
+                    if (line) return line;
+                    var n = Number(o && o.stock ? o.stock : 0);
+                    return n.toLocaleString() + ' available';
+                },
+
                 fmt(n) {
                     return '\u20A6' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                 },
@@ -1383,7 +1467,7 @@
         x-transition:leave="transition ease-in duration-200"
         x-transition:leave-start="opacity-100 translate-y-0"
         x-transition:leave-end="opacity-0 translate-y-4"
-        class="fixed right-4 left-auto w-max max-w-[50vw] sm:max-w-xs sm:right-4 z-[90] bg-slate-900 text-white rounded-xl shadow-2xl border border-white/10 p-3"
+        class="checkout-hide-phone fixed right-4 left-auto w-max max-w-[50vw] sm:max-w-xs sm:right-4 z-[90] bg-slate-900 text-white rounded-xl shadow-2xl border border-white/10 p-3"
         :class="scrolled ? 'bottom-52' : 'bottom-6'">
         <div class="flex items-start gap-2">
             <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="M-DELIGHT" class="w-8 h-8 rounded-lg object-cover shrink-0 border border-emerald-400">
@@ -1446,7 +1530,7 @@
          The safe-area padding pushes the stack up on notched phones without
          changing the desktop position, matching the sticky summary bar. --}}
     <div x-data="{ show: false }" @scroll.window="show = window.scrollY > 300"
-         class="fixed right-4 sm:right-6 z-[55] flex flex-col gap-3 {{ request()->routeIs('checkout.index') ? 'bottom-32 lg:bottom-6' : 'bottom-6' }}"
+         class="checkout-hide-phone fixed right-4 sm:right-6 z-[55] flex flex-col gap-3 {{ request()->routeIs('checkout.index') ? 'lg:bottom-6' : 'bottom-6' }}"
          style="padding-bottom: env(safe-area-inset-bottom, 0px);">
         {{-- Floating Cart --}}
         <a href="{{ route('cart.index') }}"
@@ -1503,5 +1587,49 @@
     </div>
 
     @stack('scripts')
+    <div id="drawer-tip" class="drawer-tip" hidden></div>
+    <script>
+        (function () {
+            var tip = document.getElementById('drawer-tip');
+            if (!tip) return;
+            function itemFrom(e) {
+                return e.target && e.target.closest ? e.target.closest('.drawer-item') : null;
+            }
+            function show(item) {
+                var label = item.querySelector('.drawer-label');
+                var text = (label ? label.textContent : '').replace(/\s+/g, ' ').trim();
+                if (!text) { tip.hidden = true; return; }
+                var r = item.getBoundingClientRect();
+                if (r.width < 2) { tip.hidden = true; return; }
+                tip.textContent = text;
+                tip.hidden = false;
+                tip.style.top = (r.top + r.height / 2) + 'px';
+                tip.style.left = (r.right + 10) + 'px';
+            }
+            function hide() { tip.hidden = true; }
+            document.addEventListener('pointerover', function (e) {
+                var item = itemFrom(e);
+                if (item) show(item);
+            });
+            document.addEventListener('pointerout', function (e) {
+                var item = itemFrom(e);
+                if (!item) return;
+                if (e.relatedTarget && item.contains(e.relatedTarget)) return;
+                hide();
+            });
+            document.addEventListener('pointerdown', function (e) {
+                var item = itemFrom(e);
+                if (item) show(item);
+            });
+            document.addEventListener('pointerup', function (e) {
+                if (e.pointerType === 'touch') hide();
+            });
+            document.addEventListener('pointercancel', hide);
+            document.addEventListener('click', function (e) {
+                var item = itemFrom(e);
+                if (item && item.tagName === 'BUTTON') hide();
+            });
+        })();
+    </script>
 </body>
 </html>

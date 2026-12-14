@@ -110,8 +110,36 @@
                 </button>
             </div>
         @else
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm min-w-[900px]">
+            <div class="md:hidden divide-y divide-gray-100">
+                @foreach($bankAccounts as $account)
+                    <x-admin-mobile-row>
+                        <x-slot:leading>
+                            <input type="checkbox" :value="{{ $account->id }}" x-model="selectedIds" class="w-4 h-4 text-emerald-500 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
+                        </x-slot:leading>
+                        <x-slot:summary>
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold text-gray-900 truncate">{{ $account->bank_name }}</p>
+                                    <p class="text-xs text-gray-500 truncate">{{ $account->account_name }}</p>
+                                </div>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 {{ $account->is_active ? 'bg-green-50 text-green-700 border-green-200' : 'bg-gray-50 text-gray-500 border-gray-200' }}">{{ $account->is_active ? 'Active' : 'Inactive' }}</span>
+                            </div>
+                        </x-slot:summary>
+                        <x-slot:details>
+                            <p class="font-mono text-gray-900 tracking-wider" x-text="revealed[{{ $account->id }}] ? '{{ $account->account_number }}' : '••••••••••'"></p>
+                            <button type="button" @click="toggleReveal({{ $account->id }})" class="text-xs font-semibold text-emerald-700" x-text="revealed[{{ $account->id }}] ? 'Hide number' : 'Reveal number'"></button>
+                            <p>Code: <span class="text-gray-900">{{ $account->bank_code ?: '—' }}</span> · Order: <span class="text-gray-900">{{ $account->sort_order }}</span></p>
+                            <div class="flex flex-wrap gap-2 pt-1">
+                                <button type="button" @click="toggleActive({{ $account->id }})" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Toggle status</button>
+                                <button type="button" @click="editAccount({{ $account->id }}, '{{ addslashes($account->bank_name) }}', '{{ addslashes($account->account_name) }}', '{{ addslashes($account->account_number) }}', '{{ addslashes($account->bank_code ?? '') }}', {{ $account->sort_order }}, {{ $account->is_active ? 'true' : 'false' }})" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Edit</button>
+                                <button type="button" @click="deleteAccount({{ $account->id }}, '{{ addslashes($account->bank_name) }}')" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg">Delete</button>
+                            </div>
+                        </x-slot:details>
+                    </x-admin-mobile-row>
+                @endforeach
+            </div>
+            <div class="hidden md:block overflow-x-auto">
+                <table class="w-full text-sm">
                     <thead>
                         <tr class="border-b border-gray-100 bg-gray-50">
                             <th class="px-6 py-3 w-10 bg-gray-50">

@@ -56,30 +56,10 @@
         </div>
     </div>
 
-    {{-- Orders Table --}}
+    {{-- Orders: phone cards, full table from tablet width up. Live updates replace this block. --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[900px]">
-                <thead>
-                    <tr class="border-b border-gray-100">
-                        <th class="px-2.5 py-3 w-10">
-                            <input type="checkbox" @change="toggleAll($event)" :checked="allSelected" class="w-4 h-4 text-emerald-500 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
-                        </th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Order</th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Customer</th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Phone</th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Items</th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Total</th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Status</th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Processed By / Time</th>
-                        <th class="px-2.5 py-3 text-left font-medium text-gray-500">Date &amp; Time</th>
-                        <th class="px-2.5 py-3 text-center font-medium text-gray-500">Action</th>
-                    </tr>
-                </thead>
-                <tbody id="orders-body" class="divide-y divide-gray-50">
-                    @include('admin.orders._rows', ['orders' => $orders])
-                </tbody>
-            </table>
+        <div id="orders-body">
+            @include('admin.orders._rows', ['orders' => $orders])
         </div>
 
         @if($orders->hasPages())
@@ -187,10 +167,11 @@ function bulkManager() {
         }
 
         function refreshPageIds() {
-            window.__orderPageIds = Array.from(
-                document.querySelectorAll('#orders-body input[type="checkbox"]')
+            const ids = Array.from(
+                document.querySelectorAll('#orders-body input.order-select')
             ).map(function (cb) { return parseInt(cb.value, 10); })
              .filter(function (id) { return !Number.isNaN(id); });
+            window.__orderPageIds = Array.from(new Set(ids));
         }
 
         function fingerprint(data) {
@@ -201,8 +182,8 @@ function bulkManager() {
         }
 
         function renderRows(data) {
-            const tbody = document.getElementById('orders-body');
-            if (!tbody) return;
+            const ordersPanel = document.getElementById('orders-body');
+            if (!ordersPanel) return;
 
             const nextFingerprint = fingerprint(data);
 
@@ -212,14 +193,14 @@ function bulkManager() {
             }
 
             // Never wipe the table while someone is ticking rows.
-            if (tbody.querySelector('input[type="checkbox"]:checked')) return;
+            if (ordersPanel.querySelector('input.order-select:checked')) return;
 
             initialized = true;
             lastFingerprint = nextFingerprint;
-            tbody.innerHTML = data.rows_html || '';
+            ordersPanel.innerHTML = data.rows_html || '';
 
             if (window.Alpine && typeof window.Alpine.initTree === 'function') {
-                window.Alpine.initTree(tbody);
+                window.Alpine.initTree(ordersPanel);
             }
             if (typeof lucide !== 'undefined') lucide.createIcons();
             refreshPageIds();

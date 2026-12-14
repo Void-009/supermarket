@@ -105,8 +105,43 @@
         </div>
 
         @if($items->count())
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[800px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            @foreach($items as $item)
+                @php
+                    $payload = is_array($item->payload) ? $item->payload : [];
+                    $changedFields = array_keys(array_diff_key($payload, array_flip(['pos_item_id', 'action', 'name', 'barcodes'])));
+                @endphp
+                <x-admin-mobile-row>
+                    <x-slot:summary>
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-gray-900 truncate">{{ $payload['name'] ?? '—' }}</p>
+                                <p class="text-xs font-mono text-gray-500 truncate">{{ $item->pos_item_id }}</p>
+                            </div>
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 {{ $itemStatusColors[$item->status] ?? 'bg-gray-50 text-gray-700 border-gray-200' }}">{{ ucfirst($item->status) }}</span>
+                        </div>
+                    </x-slot:summary>
+                    <x-slot:details>
+                        <p>Action: <span class="text-gray-900">{{ ucfirst($item->action) }}</span></p>
+                        @if(array_key_exists('selling_price', $payload))
+                            <p>Price: <span class="text-gray-900">₦{{ number_format((float) $payload['selling_price'], 2) }}</span></p>
+                        @endif
+                        @if(array_key_exists('quantity', $payload))
+                            <p>Qty: <span class="text-gray-900">{{ (int) $payload['quantity'] }}</span></p>
+                        @endif
+                        <p>Processed: <span class="text-gray-900">{{ $item->processed_at ? $item->processed_at->format('M d, g:i A') : '—' }}</span></p>
+                        @if($item->error_message)
+                            <p class="text-red-600">{{ $item->error_message }}</p>
+                        @endif
+                        @if(count($changedFields))
+                            <p class="text-xs text-gray-500">{{ implode(', ', $changedFields) }}</p>
+                        @endif
+                    </x-slot:details>
+                </x-admin-mobile-row>
+            @endforeach
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-3 py-3 text-left font-medium text-gray-500">POS Item ID</th>

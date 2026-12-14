@@ -202,7 +202,7 @@
 
         {{-- Desktop Table --}}
         <div class="hidden lg:block overflow-x-auto">
-            <table class="w-full text-sm min-w-[900px]">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-3 py-3 w-10">

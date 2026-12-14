@@ -109,8 +109,24 @@
             </div>
         </template>
 
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[480px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            @forelse($tokens as $token)
+                <x-admin-mobile-row>
+                    <x-slot:summary>
+                        <p class="text-sm font-semibold text-gray-900 font-mono">Token #{{ $token->id }}</p>
+                        <p class="text-xs text-gray-500">{{ $token->last_used_at ? 'Used '.$token->last_used_at->diffForHumans() : 'Never used' }}</p>
+                    </x-slot:summary>
+                    <x-slot:details>
+                        <p>Created: <span class="text-gray-900">{{ $token->created_at->format('M d, Y g:i A') }}</span></p>
+                        <button type="button" @click="revoke({{ $token->id }})" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg">Revoke</button>
+                    </x-slot:details>
+                </x-admin-mobile-row>
+            @empty
+                <div class="px-4 py-6 text-center text-xs text-gray-400">No API tokens yet.</div>
+            @endforelse
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-3 py-2 text-left font-medium text-gray-500">ID</th>
@@ -148,7 +164,7 @@
 
         @if($batches->count())
         <div class="hidden lg:block overflow-x-auto">
-            <table class="w-full text-sm min-w-[900px]">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-3 py-3 text-left font-medium text-gray-500 w-14">ID</th>
@@ -233,7 +249,7 @@
                                 <div>
                                     <p class="text-xs text-gray-500 mb-2" x-text="'Showing ' + diffData[{{ $batch->id }}].items.length + ' of ' + diffData[{{ $batch->id }}].total + ' item(s)'"></p>
                                     <div class="overflow-x-auto">
-                                        <table class="w-full text-xs min-w-[560px]">
+                                        <table class="w-full text-xs">
                                             <thead>
                                                 <tr class="border-b border-gray-100 text-gray-400">
                                                     <th class="px-3 py-2 text-left font-medium">Item</th>

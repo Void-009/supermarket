@@ -122,7 +122,7 @@
             {{-- Desktop Table --}}
             <div class="hidden lg:block bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
                 <div class="overflow-x-auto">
-                    <table class="w-full text-xs xl:text-sm min-w-[820px]">
+                    <table class="w-full text-xs xl:text-sm">
                         <thead class="bg-gray-50 border-b border-gray-200">
                             <tr>
                                 <th class="px-2 xl:px-3 py-2 text-left font-medium text-gray-500 text-[10px] xl:text-xs uppercase tracking-wider">Variation</th>

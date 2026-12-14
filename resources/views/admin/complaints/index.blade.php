@@ -57,8 +57,45 @@
 
     {{-- Complaints Table --}}
     <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm min-w-[900px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            @forelse($complaints as $complaint)
+                <x-admin-mobile-row>
+                    <x-slot:leading>
+                        <input type="checkbox" :value="{{ $complaint->id }}" x-model="selectedIds" @change="allSelected = selectedIds.length === {{ $complaints->total() }}" class="w-4 h-4 text-emerald-500 border-gray-300 rounded focus:ring-emerald-500 cursor-pointer">
+                    </x-slot:leading>
+                    <x-slot:summary>
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-gray-900 truncate">{{ $complaint->subject }}</p>
+                                <p class="text-xs text-gray-500 truncate">{{ $complaint->user->name ?? 'N/A' }} · #{{ $complaint->order_id }}</p>
+                            </div>
+                            @if($complaint->status === 'open')
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-red-50 text-red-700 border border-red-200 shrink-0">Open</span>
+                            @elseif($complaint->status === 'in_progress')
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-yellow-50 text-yellow-700 border border-yellow-200 shrink-0">In Progress</span>
+                            @else
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-green-50 text-green-700 border border-green-200 shrink-0">Resolved</span>
+                            @endif
+                        </div>
+                    </x-slot:summary>
+                    <x-slot:details>
+                        <p class="break-all">{{ $complaint->user->email ?? '' }}</p>
+                        <p>Opened: <span class="text-gray-900">{{ $complaint->created_at->format('M d, Y') }}</span></p>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            <a href="{{ route('admin.orders.show', $complaint->order_id) }}" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg">Order #{{ $complaint->order_id }}</a>
+                            <a href="{{ route('admin.complaints.show', $complaint->id) }}" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">View complaint</a>
+                        </div>
+                    </x-slot:details>
+                </x-admin-mobile-row>
+            @empty
+                <div class="px-4 py-12 text-center">
+                    <i data-lucide="message-circle" class="w-12 h-12 text-gray-300 mx-auto mb-3"></i>
+                    <p class="text-sm text-gray-500">No complaints found.</p>
+                </div>
+            @endforelse
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+            <table class="w-full text-sm">
                 <thead>
                     <tr class="border-b border-gray-100">
                         <th class="px-2.5 py-3 w-10">
