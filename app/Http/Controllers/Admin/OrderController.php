@@ -95,7 +95,7 @@ class OrderController extends Controller
         if ($user->isAgent()) {
             $query->where(function ($q) use ($user) {
                 $q->where('processed_by', $user->id)
-                  ->orWhere('status', 'new');
+                    ->orWhere('status', 'new');
             });
         }
 
@@ -107,10 +107,10 @@ class OrderController extends Controller
             $search = trim($request->input('search'));
             $query->where(function ($q) use ($search) {
                 $q->where('customer_name', 'like', "%{$search}%")
-                  ->orWhere('customer_phone', 'like', "%{$search}%")
-                  ->orWhere('customer_email', 'like', "%{$search}%")
-                  ->orWhere('payment_reference', 'like', "%{$search}%")
-                  ->orWhereHas('processor', fn ($p) => $p->where('name', 'like', "%{$search}%"));
+                    ->orWhere('customer_phone', 'like', "%{$search}%")
+                    ->orWhere('customer_email', 'like', "%{$search}%")
+                    ->orWhere('payment_reference', 'like', "%{$search}%")
+                    ->orWhereHas('processor', fn ($p) => $p->where('name', 'like', "%{$search}%"));
                 $id = preg_replace('/[^0-9]/', '', $search);
                 if ($id !== '') {
                     $q->orWhere('id', (int) $id);
@@ -176,18 +176,19 @@ class OrderController extends Controller
             $order->update(['status' => 'cancelled']);
 
             if ($order->user) {
-                $order->user->notify(new OrderStatusUpdated($order, $oldStatus, 'cancelled'));
+                $order->user->notifyNow(new OrderStatusUpdated($order, $oldStatus, 'cancelled'));
             }
 
             if ($request->expectsJson()) {
                 return response()->json(['success' => true, 'message' => 'Order cancelled.', 'order' => $order]);
             }
+
             return redirect()->back()->with('success', 'Order cancelled.');
         }
 
         $expectedNext = $this->nextStatus[$order->status] ?? null;
 
-        if (!$expectedNext) {
+        if (! $expectedNext) {
             return redirect()->back()->with('error', 'Order has already reached its final status.');
         }
 
@@ -202,6 +203,7 @@ class OrderController extends Controller
             if ($request->expectsJson()) {
                 return response()->json(['success' => false, 'message' => $message], 422);
             }
+
             return redirect()->back()->with('error', $message);
         }
 
@@ -212,11 +214,12 @@ class OrderController extends Controller
                 if ($request->expectsJson()) {
                     return response()->json(['success' => false, 'message' => $message], 422);
                 }
+
                 return redirect()->back()->with('error', $message);
             }
         }
 
-        if ($order->status === 'new' && !$order->processed_by) {
+        if ($order->status === 'new' && ! $order->processed_by) {
             $order->update(['processed_by' => auth()->id(), 'processed_at' => now()]);
         }
 
@@ -224,7 +227,7 @@ class OrderController extends Controller
         $order->update(['status' => $newStatus]);
 
         if ($order->user) {
-            $order->user->notify(new OrderStatusUpdated($order, $oldStatus, $newStatus));
+            $order->user->notifyNow(new OrderStatusUpdated($order, $oldStatus, $newStatus));
         }
 
         if ($newStatus === 'paid') {
@@ -266,12 +269,12 @@ class OrderController extends Controller
         $this->authorizeOrderAccess($order);
 
         if (in_array($order->status, ['paid', 'shipped', 'delivered'])
-            && !auth()->user()->hasPermission('reverse_orders')) {
+            && ! auth()->user()->hasPermission('reverse_orders')) {
             abort(403, 'Only a superadmin or a user with the Reverse Paid Orders permission can reverse this order.');
         }
 
         if ($order->status === 'cancelled'
-            && !auth()->user()->hasPermission('restore_cancelled_orders')) {
+            && ! auth()->user()->hasPermission('restore_cancelled_orders')) {
             abort(403, 'Only a superadmin or a user with the Restore Cancelled Orders permission can restore this order.');
         }
 
@@ -282,7 +285,7 @@ class OrderController extends Controller
         $newStatus = $validated['status'];
         $expectedPrev = $this->prevStatus[$order->status] ?? null;
 
-        if (!$expectedPrev) {
+        if (! $expectedPrev) {
             return redirect()->back()->with('error', 'Order cannot be reversed from its current status.');
         }
 
@@ -294,7 +297,7 @@ class OrderController extends Controller
         $order->update(['status' => $newStatus]);
 
         if ($order->user) {
-            $order->user->notify(new OrderStatusUpdated($order, $oldStatus, $newStatus));
+            $order->user->notifyNow(new OrderStatusUpdated($order, $oldStatus, $newStatus));
         }
 
         if ($request->expectsJson()) {
@@ -342,14 +345,14 @@ class OrderController extends Controller
                 $oldStatus = $order->status;
                 $order->update(['status' => 'processing']);
                 if ($order->user) {
-                    $order->user->notify(new OrderStatusUpdated($order, $oldStatus, 'processing'));
+                    $order->user->notifyNow(new OrderStatusUpdated($order, $oldStatus, 'processing'));
                 }
-                if (!$order->processed_by) {
+                if (! $order->processed_by) {
                     $order->update(['processed_by' => auth()->id(), 'processed_at' => now()]);
                 }
             }
         } elseif ($validated['payment_status'] === 'failed') {
-            if (!in_array($order->status, ['delivered', 'cancelled'])) {
+            if (! in_array($order->status, ['delivered', 'cancelled'])) {
                 $order->update(['status' => 'cancelled']);
             }
         }
@@ -371,15 +374,42 @@ class OrderController extends Controller
         return view('admin.orders.receipt', compact('order', 'barcodeString', 'barcodeBase64'));
     }
 
+    public function posBarcodes(Order $order)
+    {
+        $this->authorizeOrderAccess($order);
+
+        $order->load(['items.item']);
+
+        $barcodeService = app(BarcodeService::class);
+        $lines = $order->items->map(function (OrderItem $line) use ($barcodeService) {
+            $code = $barcodeService->posScanCode($line->item?->pos_item_id, (int) $line->quantity);
+
+            return [
+                'name' => $line->item->name ?? 'Deleted item',
+                'quantity' => (int) $line->quantity,
+                'code' => $code,
+            ];
+        });
+
+        $batch = $barcodeService->posBatchCode($lines->pluck('code'));
+
+        return view('admin.orders.pos-barcodes', [
+            'order' => $order,
+            'batch' => $batch,
+            'svg' => $batch ? $barcodeService->code128Svg($batch) : null,
+            'missing' => $lines->whereNull('code')->count(),
+        ]);
+    }
+
     public function viewBankReceipt(Order $order)
     {
         $this->authorizeOrderAccess($order);
 
-        if (!$order->bank_receipt_path) {
+        if (! $order->bank_receipt_path) {
             abort(404, 'No bank receipt uploaded for this order.');
         }
 
-        if (!Storage::disk('local')->exists($order->bank_receipt_path)) {
+        if (! Storage::disk('local')->exists($order->bank_receipt_path)) {
             abort(404, 'Bank receipt file not found.');
         }
 
@@ -402,15 +432,17 @@ class OrderController extends Controller
 
     public function emailReceipt(Request $request, Order $order)
     {
-        if (!$order->customer_email) {
+        if (! $order->customer_email) {
             return redirect()->back()->with('error', 'Customer has no email address on file.');
         }
 
         try {
             Mail::to($order->customer_email)->send(new OrderReceipt($order));
+
             return redirect()->back()->with('success', 'Receipt emailed to customer successfully.');
         } catch (\Throwable $e) {
             logger()->error("Failed to email receipt for order #{$order->id}: {$e->getMessage()}");
+
             return redirect()->back()->with('error', 'Failed to send email. Please try again.');
         }
     }
@@ -433,7 +465,7 @@ class OrderController extends Controller
                 $order->delete();
                 $count++;
             } elseif ($validated['action'] === 'cancel') {
-                if (!in_array($order->status, ['delivered', 'cancelled'])) {
+                if (! in_array($order->status, ['delivered', 'cancelled'])) {
                     $order->update(['status' => 'cancelled']);
                     $count++;
                 }
@@ -441,6 +473,7 @@ class OrderController extends Controller
         }
 
         $labels = ['delete' => 'deleted', 'cancel' => 'cancelled'];
+
         return response()->json([
             'success' => true,
             'message' => "{$count} order(s) {$labels[$validated['action']]} successfully.",

@@ -14,7 +14,7 @@ class ShopController extends Controller
     public function index(Request $request)
     {
 
-        $query = Item::visible()->parents();
+        $query = Item::visible()->parents()->orderImagesFirst();
 
         if ($search = $request->input('search')) {
             $query->searchable($search);
@@ -76,6 +76,7 @@ class ShopController extends Controller
             if ($purchasedItemIds->isNotEmpty()) {
                 $recommendations = Item::visible()
                     ->parents()
+                    ->orderImagesFirst()
                     ->whereIn('id', function ($q) use ($purchasedItemIds) {
                         $q->select('order_items.item_id')
                           ->from('order_items')

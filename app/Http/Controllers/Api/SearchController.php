@@ -128,6 +128,7 @@ class SearchController extends Controller
             ->when($request->filled("category"), function ($q) use ($request) {
                 $q->orderByRaw("CASE WHEN categories.slug = ? THEN 0 ELSE 1 END", [$request->category]);
             })
+            ->orderByRaw("CASE WHEN items.image_url IS NULL OR TRIM(items.image_url) = '' THEN 1 ELSE 0 END")
             ->orderBy("items.name")
             ->when($limit !== null, fn ($q) => $q->limit($limit))
             ->get();

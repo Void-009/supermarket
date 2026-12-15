@@ -98,6 +98,13 @@
                 {{ $item->display_name }}
             </h1>
 
+            @if(auth()->user()?->canShareItemsOnWhatsapp())
+            <div class="mt-4 flex flex-wrap gap-2" data-share='@json($item->whatsappSharePayload())'>
+                <button type="button" onclick="window.shareItemsToWhatsApp([JSON.parse(this.parentElement.getAttribute('data-share'))], 'chat')" class="inline-flex items-center px-3 py-2 text-xs font-semibold rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white">{{ __('messages.whatsapp_chat') }}</button>
+                <button type="button" onclick="window.shareItemsToWhatsApp([JSON.parse(this.parentElement.getAttribute('data-share'))], 'status')" class="inline-flex items-center px-3 py-2 text-xs font-semibold rounded-xl bg-slate-900 hover:bg-slate-800 text-white">{{ __('messages.whatsapp_status') }}</button>
+            </div>
+            @endif
+
             {{-- Price --}}
             <div class="mt-4 flex flex-wrap items-baseline gap-3">
                 <template x-if="selected">

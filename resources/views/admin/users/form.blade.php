@@ -214,6 +214,17 @@
                     </label>
 
                     <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 transition-colors">
+                        <input type="hidden" name="permissions[share_whatsapp]" value="0">
+                        <input type="checkbox" name="permissions[share_whatsapp]" value="1"
+                            {{ ($perms['share_whatsapp'] ?? true) ? 'checked' : '' }}
+                            class="rounded border-gray-300 text-emerald-500 focus:ring-emerald-500">
+                        <div>
+                            <span class="text-sm font-medium text-gray-700">Share on WhatsApp</span>
+                            <p class="text-xs text-gray-400">Can select products and share them to WhatsApp chat or status</p>
+                        </div>
+                    </label>
+
+                    <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 transition-colors">
                         <input type="checkbox" name="permissions[manage_users]" value="1"
                             {{ ($perms['manage_users'] ?? false) ? 'checked' : '' }}
                             class="rounded border-gray-300 text-emerald-500 focus:ring-emerald-500">

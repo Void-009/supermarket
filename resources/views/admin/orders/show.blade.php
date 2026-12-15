@@ -13,6 +13,15 @@
             $order->customer_phone,
             \App\Services\WhatsappService::orderMessage($order, auth()->user()?->name)
         );
+        $unpickedCount = $order->items->whereNull('picked_at')->count();
+        // Paid and later means processing is already finished, so the scan
+        // sheet stays available for a reprint even if an older order was
+        // never ticked off item by item. While the order is still being
+        // picked, the button waits until every line is checked.
+        $posBarcodesAlways = in_array($order->status, ['paid', 'shipped', 'delivered'], true);
+        $posBarcodesReady = $order->status !== 'cancelled'
+            && $order->items->isNotEmpty()
+            && ($unpickedCount === 0 || $posBarcodesAlways);
     @endphp
     {{-- Page Header --}}
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
@@ -49,6 +58,14 @@
             </form>
             @endif
             @endif
+            @if($order->status !== 'cancelled')
+            <a href="{{ route('admin.orders.pos-barcodes', $order) }}" target="_blank"
+                data-always="{{ $posBarcodesAlways ? '1' : '0' }}"
+                class="js-pos-barcode-btn inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-amber-500 hover:bg-amber-600 rounded-xl transition-colors shadow-sm {{ $posBarcodesReady ? '' : 'hidden' }}">
+                <i data-lucide="barcode" class="w-4 h-4"></i>
+                POS Barcodes
+            </a>
+            @endif
             @if($waLink)
             {{-- Opens WhatsApp with the customer, message pre-filled with the
                  order number, status and total. Deliberately outside the
@@ -72,7 +89,6 @@
         $currentIndex = array_search($order->status, $steps);
         if ($currentIndex === false) $currentIndex = -1;
         $isCancelled = $order->status === 'cancelled';
-        $unpickedCount = $order->items->whereNull('picked_at')->count();
     @endphp
     <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
         @if($isCancelled)
@@ -176,6 +192,13 @@
                         <button type="button" onclick="document.getElementById('picking-modal').classList.remove('hidden')" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-500 hover:bg-emerald-600 rounded-lg transition-colors shadow-sm">
                             <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i> Verify / Pick Items
                         </button>
+                        @if($order->status !== 'cancelled')
+                        <a href="{{ route('admin.orders.pos-barcodes', $order) }}" target="_blank"
+                            data-always="{{ $posBarcodesAlways ? '1' : '0' }}"
+                            class="js-pos-barcode-btn inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-amber-500 hover:bg-amber-600 rounded-lg transition-colors shadow-sm {{ $posBarcodesReady ? '' : 'hidden' }}">
+                            <i data-lucide="barcode" class="w-3.5 h-3.5"></i> POS Barcodes
+                        </a>
+                        @endif
                     </div>
                 </div>
                 <div class="md:hidden divide-y divide-gray-100">
@@ -665,6 +688,11 @@
             badge.classList.toggle('bg-gray-100', pickedCount !== totalCount || totalCount === 0);
             badge.classList.toggle('text-gray-600', pickedCount !== totalCount || totalCount === 0);
         }
+        document.querySelectorAll('.js-pos-barcode-btn').forEach(function (btn) {
+            const always = btn.getAttribute('data-always') === '1';
+            const ready = always || (totalCount > 0 && pickedCount === totalCount);
+            btn.classList.toggle('hidden', !ready);
+        });
         const modalCount = document.getElementById('modal-picked-count');
         if (modalCount) modalCount.textContent = pickedCount;
 

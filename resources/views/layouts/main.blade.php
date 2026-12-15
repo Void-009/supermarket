@@ -50,6 +50,23 @@
             .no-print * { display: none !important; }
         }
 
+        .advert-marquee {
+            display: flex;
+            width: max-content;
+            animation: advert-ltr 80s linear infinite;
+        }
+        .advert-copy {
+            padding-right: 3rem;
+            white-space: nowrap;
+        }
+        @keyframes advert-ltr {
+            from { transform: translateX(-50%); }
+            to { transform: translateX(0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .advert-marquee { animation: none; }
+        }
+
         /* Checkout on a phone is one screen: hide the store chrome so the form can use the height. */
         @media (max-width: 1023px) {
             body.checkout-fit {
@@ -125,14 +142,102 @@
         window.VAPID_PUBLIC_KEY = '{{ config('services.vapid.public_key') }}';
     </script>
 
-    {{-- Top Announcement Bar --}}
-    <div class="checkout-hide-phone bg-emerald-500 text-white text-center text-xs sm:text-sm py-2 px-3 sm:px-4 font-medium tracking-wide">
-        <span class="inline-flex items-center justify-center gap-1.5 sm:gap-2">
-            <i data-lucide="truck" class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"></i>
-            <span class="truncate">{{ __('messages.free_delivery') }}</span>
-        </span>
-        <span class="mx-2 sm:mx-3 opacity-50">|</span>
-        <span class="truncate">{{ __('messages.open_hours') }}</span>
+    {{-- Top Announcement Bar. Default copy scrolls until an admin turns an advert on. --}}
+    @php
+        $advertCrawl = \App\Models\AnnouncementBanner::normalizeSpeed(\App\Models\Setting::get('announcement_crawl_speed', 'medium'));
+        $advertFallback = [
+            'text' => __('messages.free_delivery').'  |  '.__('messages.open_hours'),
+            'background_color' => '#10b981',
+            'text_color' => '#ffffff',
+            'image_url' => null,
+            'link_url' => null,
+            'duration_seconds' => 8,
+            'crawl_speed' => $advertCrawl,
+            'crawl_pixels' => \App\Models\AnnouncementBanner::pixels($advertCrawl),
+        ];
+        $advertInitial = collect($announcementBanners ?? [])->first() ?: $advertFallback;
+        $advertPiece = trim((string) ($advertInitial['text'] ?? ''));
+        $advertLine = $advertPiece === '' ? '' : implode('    ·    ', array_fill(0, 6, $advertPiece));
+        $advertStyle = 'color:'.($advertInitial['text_color'] ?? '#ffffff').';background-color:'.($advertInitial['background_color'] ?? '#10b981').';';
+        if (! empty($advertInitial['image_url'])) {
+            $advertStyle .= 'background-image:url('.json_encode($advertInitial['image_url']).');background-size:cover;background-position:center;';
+        }
+    @endphp
+    <div class="checkout-hide-phone relative overflow-hidden"
+        x-data="advertBanner({{ \Illuminate\Support\Js::from($announcementBanners ?? []) }}, {{ \Illuminate\Support\Js::from($advertFallback) }})"
+        x-init="init()"
+        style="{{ $advertStyle }}"
+        :style="barStyle"
+        role="region"
+        aria-label="Advert">
+        <a x-show="current.link_url" x-cloak :href="current.link_url" class="absolute inset-0 z-10" aria-label="Open advert"></a>
+        <div x-show="line" class="advert-marquee py-2 text-xs sm:text-sm font-medium tracking-wide" @if($advertLine === '') style="display:none" @endif>
+            <span class="advert-copy" x-text="line">{{ $advertLine }}</span>
+            <span class="advert-copy" x-text="line" aria-hidden="true">{{ $advertLine }}</span>
+        </div>
+        <div x-show="!line" x-cloak class="h-11"></div>
+    </div>
+    <script>
+        function advertBanner(ads, fallback) {
+            return {
+                ads: Array.isArray(ads) ? ads : [],
+                fallback: fallback || {},
+                index: 0,
+                init() {
+                    this.queue();
+                    this.$nextTick(() => this.pace());
+                    this.$watch('index', () => this.$nextTick(() => this.pace()));
+                },
+                pace() {
+                    const track = this.$root.querySelector('.advert-marquee');
+                    if (!track) return;
+                    const distance = track.scrollWidth / 2;
+                    if (!distance) return;
+                    const speed = Math.min(80, Math.max(12, Number(this.current.crawl_pixels) || 24));
+                    track.style.animationDuration = Math.max(8, Math.round(distance / speed)) + 's';
+                },
+                get current() {
+                    return this.ads.length ? this.ads[this.index] : this.fallback;
+                },
+                get line() {
+                    const piece = String(this.current.text || '').trim();
+                    if (!piece) return '';
+                    return Array.from({ length: 6 }, () => piece).join('    ·    ');
+                },
+                get barStyle() {
+                    const ad = this.current || {};
+                    let style = 'color:' + (ad.text_color || '#ffffff') + ';background-color:' + (ad.background_color || '#10b981') + ';';
+                    if (ad.image_url) {
+                        style += 'background-image:url(' + JSON.stringify(String(ad.image_url)) + ');background-size:cover;background-position:center;';
+                    }
+                    return style;
+                },
+                queue() {
+                    if (this._timer) clearTimeout(this._timer);
+                    if (this.ads.length < 2) return;
+                    const seconds = Math.min(86399, Math.max(2, Number(this.current.duration_seconds) || 8));
+                    this._timer = setTimeout(() => {
+                        this.index = (this.index + 1) % this.ads.length;
+                        this.queue();
+                    }, seconds * 1000);
+                },
+            };
+        }
+    </script>
+
+    {{-- Install prompt sits in the page, not over the products. --}}
+    <div x-data="pwaInstall()" x-init="init()" x-show="show" x-cloak
+        class="checkout-hide-phone bg-slate-900 text-white">
+        <div class="max-w-7xl mx-auto px-3 py-1.5 flex items-center justify-center gap-2">
+            <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="" class="rounded-full object-cover shrink-0" style="width: 18px; height: 18px;">
+            <span class="text-xs font-medium whitespace-nowrap">Install app</span>
+            <button type="button" @click="install()" x-show="!isIOS && !installing" class="text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 rounded-full px-2.5 py-1">Install</button>
+            <span x-show="installing" class="text-[11px] text-gray-300">Installing…</span>
+            <span x-show="isIOS" class="text-[11px] text-gray-300">Use Share, then Add to Home Screen</span>
+            <button type="button" @click="dismiss()" class="text-gray-300 hover:text-white shrink-0" aria-label="Not now">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
     </div>
 
     {{-- Top Menu --}}
@@ -1459,45 +1564,6 @@
     @endif
     @endguest
 
-    {{-- PWA Install Prompt --}}
-    <div x-data="pwaInstall()" x-init="init()" x-show="show" x-cloak
-        x-transition:enter="transition ease-out duration-300"
-        x-transition:enter-start="opacity-0 translate-y-4"
-        x-transition:enter-end="opacity-100 translate-y-0"
-        x-transition:leave="transition ease-in duration-200"
-        x-transition:leave-start="opacity-100 translate-y-0"
-        x-transition:leave-end="opacity-0 translate-y-4"
-        class="checkout-hide-phone fixed right-4 left-auto w-max max-w-[50vw] sm:max-w-xs sm:right-4 z-[90] bg-slate-900 text-white rounded-xl shadow-2xl border border-white/10 p-3"
-        :class="scrolled ? 'bottom-52' : 'bottom-6'">
-        <div class="flex items-start gap-2">
-            <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="M-DELIGHT" class="w-8 h-8 rounded-lg object-cover shrink-0 border border-emerald-400">
-            <div class="flex-1 min-w-0">
-                <p class="text-xs font-semibold whitespace-nowrap">Install M-DELIGHT</p>
-                <p class="text-[11px] text-gray-400 mt-0.5 leading-snug">Install for the best experience.</p>
-            </div>
-            <button @click="dismiss()" class="text-gray-500 hover:text-white p-1 shrink-0">
-                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-            </button>
-        </div>
-
-        {{-- iOS instructions (Safari has no install prompt) --}}
-        <div x-show="isIOS" class="mt-2 rounded-lg bg-white/5 border border-white/10 p-2.5 text-[11px] text-gray-300 leading-relaxed">
-            On iPhone/iPad: tap the <span class="text-white font-semibold">Share</span>
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-3 h-3 inline-block align-[-2px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z"/></svg>
-            button in your browser, then choose <span class="text-white font-semibold">"Add to Home Screen"</span>.
-        </div>
-
-        <button @click="install()" x-show="!isIOS && !installing" class="mt-2 w-full px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold rounded-lg transition-colors">
-            Install App
-        </button>
-        <button x-show="installing" disabled class="mt-2 w-full px-3 py-1.5 bg-gray-700 text-gray-400 text-xs font-semibold rounded-lg cursor-not-allowed">
-            Installing...
-        </button>
-        <button @click="dismiss()" x-show="isIOS" class="mt-2 w-full px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold rounded-lg transition-colors border border-white/20">
-            Got it
-        </button>
-    </div>
-
     {{-- Toast Notification --}}
     <div x-data="toastNotification()" x-init="init()"
         x-show="show"
@@ -1524,6 +1590,10 @@
             <p class="text-sm font-medium" x-text="message"></p>
         </div>
     </div>
+
+    @if(auth()->user()?->canShareItemsOnWhatsapp())
+        @include('components.item-whatsapp-share')
+    @endif
 
     {{-- Floating Action Buttons (Cart + WhatsApp + Live Chat) --}}
     {{-- On mobile checkout the summary bar owns the bottom of the viewport, so lift them.

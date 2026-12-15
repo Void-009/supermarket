@@ -11,6 +11,8 @@
         </a>
     </div>
 
+    <x-order-alert-opt-in />
+
     {{-- Flash Messages --}}
     @if(session('success'))
         @include('components.alert', ['type' => 'success', 'message' => session('success')])

@@ -7,21 +7,23 @@
 <div x-data="itemsManager()" x-init="init()">
 
     
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+    <div class="flex flex-col gap-4 mb-6">
         <div>
             <h2 class="text-xl sm:text-2xl font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">Items</h2>
             <p class="text-sm text-gray-500 mt-1">Manage your product inventory.</p>
         </div>
-        <button @click="openCreateModal()" class="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-500 text-white text-sm font-semibold rounded-xl hover:bg-emerald-600 transition-colors shadow-sm">
-            <i data-lucide="plus" class="w-4 h-4"></i> Add Item
-        </button>
-        <a href="<?php echo e(route('admin.items.variations.manage')); ?>" class="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-500 text-white text-sm font-semibold rounded-xl hover:bg-amber-600 transition-colors shadow-sm">
-            <i data-lucide="package-plus" class="w-4 h-4"></i> Manage Variations
-        </a>
-        <a href="<?php echo e(route('admin.items.missing-images')); ?>" class="inline-flex items-center gap-2 px-4 py-2.5 bg-rose-500 text-white text-sm font-semibold rounded-xl hover:bg-rose-600 transition-colors shadow-sm">
-            <i data-lucide="image-off" class="w-4 h-4"></i> Missing Images
-            <span class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white/20"><?php echo e(number_format($missingImageCount ?? 0)); ?></span>
-        </a>
+        <div class="flex flex-wrap gap-2">
+            <button @click="openCreateModal()" class="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-500 text-white text-sm font-semibold rounded-xl hover:bg-emerald-600 transition-colors shadow-sm">
+                <i data-lucide="plus" class="w-4 h-4"></i> Add Item
+            </button>
+            <a href="<?php echo e(route('admin.items.variations.manage')); ?>" class="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-500 text-white text-sm font-semibold rounded-xl hover:bg-amber-600 transition-colors shadow-sm">
+                <i data-lucide="package-plus" class="w-4 h-4"></i> Manage Variations
+            </a>
+            <a href="<?php echo e(route('admin.items.missing-images')); ?>" class="inline-flex items-center gap-2 px-4 py-2.5 bg-rose-500 text-white text-sm font-semibold rounded-xl hover:bg-rose-600 transition-colors shadow-sm">
+                <i data-lucide="image-off" class="w-4 h-4"></i> Missing Images
+                <span class="inline-flex items-center justify-center min-w-5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-white/20"><?php echo e(number_format($missingImageCount ?? 0)); ?></span>
+            </a>
+        </div>
     </div>
 
     
@@ -186,16 +188,20 @@
                                 </template>
                                 <div class="flex-1 min-w-0">
                                     <div class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></div>
-                                    <div class="text-xs text-gray-500">₦<span x-text="Number(item.selling_price).toLocaleString(undefined, {minimumFractionDigits:2})"></span> <template x-if="item.discount_is_active && item.discount_percentage"><span class="ml-1 inline-flex items-center px-1 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700" x-text="'-' + item.discount_percentage + '%'"></span></template> &middot; <span x-text="item.category || 'Uncategorized'" class="text-gray-400"></span></div>
+                                    <div class="text-xs truncate">
+                                        <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
+                                        <span class="text-gray-300"> · </span>
+                                        <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
+                                    </div>
                                 </div>
-                                <template x-if="item.stock_status === 'in_stock' || item.quantity > 0">
-                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex-shrink-0">In Stock</span>
+                                <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex-shrink-0">Low</span>
                                 </template>
-                                <template x-if="item.stock_status === 'out_of_stock' || (item.quantity <= 0 && item.stock_status !== 'low_stock')">
+                                <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
                                     <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 flex-shrink-0">Out</span>
                                 </template>
-                                <template x-if="item.stock_status === 'low_stock'">
-                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex-shrink-0">Low</span>
+                                <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
+                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex-shrink-0">In Stock</span>
                                 </template>
                             </a>
                         </template>
@@ -266,14 +272,93 @@
             <button @click="bulkAction('change_category')" :disabled="!bulkCategory" class="px-3 py-1.5 text-sm font-medium text-white bg-emerald-500 hover:bg-emerald-600 rounded-lg transition-colors disabled:opacity-50">Move</button>
             <button @click="bulkAction('bulk_hide')" class="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors">Hide</button>
             <button @click="bulkAction('bulk_show')" class="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors">Show</button>
+            <?php if(auth()->user()->canShareItemsOnWhatsapp()): ?>
+            <button type="button" onclick="window.shareCheckedAdminItems('chat')" class="px-3 py-1.5 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors">WhatsApp chat</button>
+            <button type="button" onclick="window.shareCheckedAdminItems('status')" class="px-3 py-1.5 text-sm font-medium text-slate-900 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors">WhatsApp status</button>
+            <?php endif; ?>
         </div>
         <button @click="selectedIds = []; document.querySelectorAll('.item-checkbox').forEach(c => c.checked = false)" class="ml-auto text-sm text-emerald-700 hover:text-emerald-900 underline">Deselect all</button>
     </div>
 
     
     <div class="bg-white rounded-xl shadow-sm border border-gray-100">
-        <div class="overflow-x-auto">
-<table class="w-full text-sm min-w-[900px]">
+        <div class="md:hidden divide-y divide-gray-100">
+            <?php $__empty_1 = true; $__currentLoopData = $items; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $item): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); $__empty_1 = false; ?>
+                <?php
+                    $stockColor = $item->quantity > 10 ? 'text-emerald-700' : ($item->quantity > 0 ? 'text-yellow-700' : 'text-red-700');
+                ?>
+                <?php if (isset($component)) { $__componentOriginalc029f6adbe1a3aef2cebd7d88c973ebf = $component; } ?>
+<?php if (isset($attributes)) { $__attributesOriginalc029f6adbe1a3aef2cebd7d88c973ebf = $attributes; } ?>
+<?php $component = Illuminate\View\AnonymousComponent::resolve(['view' => 'components.admin-mobile-row','data' => []] + (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag ? $attributes->all() : [])); ?>
+<?php $component->withName('admin-mobile-row'); ?>
+<?php if ($component->shouldRender()): ?>
+<?php $__env->startComponent($component->resolveView(), $component->data()); ?>
+<?php if (isset($attributes) && $attributes instanceof Illuminate\View\ComponentAttributeBag): ?>
+<?php $attributes = $attributes->except(\Illuminate\View\AnonymousComponent::ignoredParameterNames()); ?>
+<?php endif; ?>
+<?php $component->withAttributes([]); ?>
+                     <?php $__env->slot('leading', null, []); ?> 
+                        <input type="checkbox" value="<?php echo e($item->id); ?>" <?php if(auth()->user()->canShareItemsOnWhatsapp()): ?> data-share='<?php echo json_encode($item->whatsappSharePayload(), 15, 512) ?>' <?php endif; ?> :checked="selectedIds.includes(<?php echo e($item->id); ?>)" class="item-checkbox rounded border-gray-300 text-emerald-500 focus:ring-emerald-500" @change="toggleSelect(<?php echo e($item->id); ?>, $event)">
+                     <?php $__env->endSlot(); ?>
+                     <?php $__env->slot('summary', null, []); ?> 
+                        <div class="flex items-start gap-3">
+                            <?php if($item->image_url): ?>
+                                <img src="<?php echo e(asset('storage/' . $item->image_url)); ?>" alt="<?php echo e($item->name); ?>" class="w-10 h-10 rounded-lg object-cover border border-gray-200 shrink-0">
+                            <?php else: ?>
+                                <div class="w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center border border-gray-200 shrink-0">
+                                    <i data-lucide="image" class="w-4 h-4 text-gray-400"></i>
+                                </div>
+                            <?php endif; ?>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-semibold text-gray-900 truncate"><?php echo e($item->display_name); ?></p>
+                                <p class="text-sm font-medium text-gray-900 tabular-nums">₦<?php echo e(number_format($item->selling_price, 2)); ?></p>
+                            </div>
+                            <span class="text-sm font-medium <?php echo e($stockColor); ?> shrink-0"><?php echo e(number_format($item->quantity)); ?></span>
+                        </div>
+                     <?php $__env->endSlot(); ?>
+                     <?php $__env->slot('details', null, []); ?> 
+                        <?php if($item->display_name !== $item->name): ?>
+                            <p>Default name: <span class="text-gray-900"><?php echo e($item->name); ?></span></p>
+                        <?php endif; ?>
+                        <p class="break-all">Slug: <span class="text-gray-900"><?php echo e($item->slug); ?></span></p>
+                        <p>Category: <span class="text-gray-900"><?php echo e($item->category->name ?? 'N/A'); ?></span></p>
+                        <p>
+                            <?php if($item->is_visible_online): ?>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">Active</span>
+                            <?php else: ?>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200">Hidden</span>
+                            <?php endif; ?>
+                            <?php if($item->owned_by_pos): ?>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">Till</span>
+                            <?php else: ?>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">Website</span>
+                            <?php endif; ?>
+                        </p>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            <button type="button" @click="toggleAdminFavorite(<?php echo e($item->id); ?>, $event)" class="inline-flex items-center gap-1 min-h-[2.5rem] px-3 py-2 text-xs font-medium rounded-lg border <?php echo e($item->is_admin_favorite ? 'text-rose-600 bg-rose-50 border-rose-200' : 'text-gray-600 bg-gray-50 border-gray-200'); ?>">Favorite</button>
+                            <button type="button" @click="openEditModal(<?php echo \Illuminate\Support\Js::from($item)->toHtml() ?>)" class="inline-flex items-center gap-1 min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Edit</button>
+                            <button type="button" @click="deleteItem(<?php echo e($item->id); ?>)" class="inline-flex items-center gap-1 min-h-[2.5rem] px-3 py-2 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg">Delete</button>
+                        </div>
+                     <?php $__env->endSlot(); ?>
+                 <?php echo $__env->renderComponent(); ?>
+<?php endif; ?>
+<?php if (isset($__attributesOriginalc029f6adbe1a3aef2cebd7d88c973ebf)): ?>
+<?php $attributes = $__attributesOriginalc029f6adbe1a3aef2cebd7d88c973ebf; ?>
+<?php unset($__attributesOriginalc029f6adbe1a3aef2cebd7d88c973ebf); ?>
+<?php endif; ?>
+<?php if (isset($__componentOriginalc029f6adbe1a3aef2cebd7d88c973ebf)): ?>
+<?php $component = $__componentOriginalc029f6adbe1a3aef2cebd7d88c973ebf; ?>
+<?php unset($__componentOriginalc029f6adbe1a3aef2cebd7d88c973ebf); ?>
+<?php endif; ?>
+            <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); if ($__empty_1): ?>
+                <div class="px-4 py-12 text-center">
+                    <i data-lucide="package" class="w-12 h-12 text-gray-300 mx-auto mb-3"></i>
+                    <p class="text-sm text-gray-500">No items found.</p>
+                </div>
+            <?php endif; ?>
+        </div>
+        <div class="hidden md:block overflow-x-auto">
+<table class="w-full text-sm">
                             <thead>
                                 <tr class="border-b border-gray-100">
                         <th class="px-2.5 py-3 text-left">
@@ -293,7 +378,7 @@
                     <?php $__empty_1 = true; $__currentLoopData = $items; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $item): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); $__empty_1 = false; ?>
                     <tr class="hover:bg-gray-50/50 transition-colors">
                         <td class="px-2.5 py-4">
-                            <input type="checkbox" value="<?php echo e($item->id); ?>" class="item-checkbox rounded border-gray-300 text-emerald-500 focus:ring-emerald-500" @change="toggleSelect(<?php echo e($item->id); ?>, $event)">
+                            <input type="checkbox" value="<?php echo e($item->id); ?>" <?php if(auth()->user()->canShareItemsOnWhatsapp()): ?> data-share='<?php echo json_encode($item->whatsappSharePayload(), 15, 512) ?>' <?php endif; ?> :checked="selectedIds.includes(<?php echo e($item->id); ?>)" class="item-checkbox rounded border-gray-300 text-emerald-500 focus:ring-emerald-500" @change="toggleSelect(<?php echo e($item->id); ?>, $event)">
                         </td>
                         <td class="px-2.5 py-4">
                             <?php if($item->image_url): ?>
@@ -643,8 +728,10 @@
                     scanText = (typeof scanText === 'string') ? scanText.trim() : '';
                     if (scanText) {
                         this.query = scanText;
+                        if (this.$refs.searchInput) this.$refs.searchInput.value = scanText;
                         this.scannerActive = false;
-                        this.handleEnter();
+                        this.open = true;
+                        this.search();
                     } else {
                         this.scannerActive = false;
                     }

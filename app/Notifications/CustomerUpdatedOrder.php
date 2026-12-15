@@ -3,17 +3,14 @@
 namespace App\Notifications;
 
 use App\Models\Order;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
 /**
  * Tells admin-panel staff that the customer amended an order that may already
  * be in progress, so whoever is packing it re-reads the basket and total.
  */
-class CustomerUpdatedOrder extends Notification implements ShouldQueue
+class CustomerUpdatedOrder extends Notification
 {
-    use Queueable;
 
     /**
      * @param  list<string>  $changes
@@ -57,13 +54,4 @@ class CustomerUpdatedOrder extends Notification implements ShouldQueue
         ];
     }
 
-    /**
-     * @return array<string, string>
-     */
-    public function viaQueues(): array
-    {
-        return [
-            PushChannel::class => 'push-notifications',
-        ];
-    }
 }

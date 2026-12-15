@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\HeroCollection;
 use App\Models\Item;
 use App\Models\Setting;
 use App\Models\SlideshowImage;
@@ -24,6 +25,7 @@ class HomeController extends Controller
             ->parents()
             ->with(['category', 'variations.parentItem'])
             ->withCount('orderItems')
+            ->orderImagesFirst()
             ->orderByDesc('order_items_count')
             ->limit(12)
             ->get();
@@ -33,6 +35,7 @@ class HomeController extends Controller
                 ->parents()
                 ->with(['category', 'variations.parentItem'])
                 ->withCount('orderItems')
+                ->orderImagesFirst()
                 ->inRandomOrder()
                 ->limit(12)
                 ->get();
@@ -42,6 +45,7 @@ class HomeController extends Controller
             ->parents()
             ->with(['category', 'variations.parentItem'])
             ->withCount('orderItems')
+            ->orderImagesFirst()
             ->inRandomOrder()
             ->limit(12)
             ->get();
@@ -50,6 +54,8 @@ class HomeController extends Controller
 
         $slideshowImages = SlideshowImage::getActive();
 
-        return view('home', compact('categories', 'deals', 'recentItems', 'settings', 'slideshowImages'));
+        $heroCollections = collect(HeroCollection::playingPayload());
+
+        return view('home', compact('categories', 'deals', 'recentItems', 'settings', 'slideshowImages', 'heroCollections'));
     }
 }

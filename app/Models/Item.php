@@ -105,6 +105,17 @@ class Item extends Model
      * variations fall back to the parent's image, so a variation only counts
      * as missing when the parent has no image either.
      */
+    /**
+     * Customer lists: pictured items stay in their normal order, and items
+     * with no photo of their own sink to the bottom, even when they are new.
+     */
+    public function scopeOrderImagesFirst(Builder $query): Builder
+    {
+        $column = $query->getModel()->getTable().'.image_url';
+
+        return $query->orderByRaw('CASE WHEN '.$column.' IS NULL OR TRIM('.$column.") = '' THEN 1 ELSE 0 END");
+    }
+
     public function scopeWithoutImage(Builder $query): Builder
     {
         return $query
@@ -465,6 +476,28 @@ class Item extends Model
     public function effectivePriceLabel(): string
     {
         return $this->isDiscounted() ? (string) $this->discount_price : (string) $this->selling_price;
+    }
+
+    /**
+     * Text and photo used when this item is shared to WhatsApp.
+     *
+     * @return array{id: int, name: string, price: string, description: string, url: string, image: string}
+     */
+    public function whatsappSharePayload(): array
+    {
+        $description = trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags((string) $this->description))) ?? '');
+        if (mb_strlen($description) > 280) {
+            $description = rtrim(mb_substr($description, 0, 277)).'...';
+        }
+
+        return [
+            'id' => (int) $this->id,
+            'name' => $this->display_name,
+            'price' => '₦'.number_format($this->effectivePrice(), 2),
+            'description' => $description,
+            'url' => $this->slug ? route('shop.show', $this->slug) : '',
+            'image' => $this->image_url ? asset('storage/'.$this->image_url) : '',
+        ];
     }
 
     public function isFavoritedBy(?User $user): bool

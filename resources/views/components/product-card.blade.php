@@ -61,6 +61,16 @@
 
 <div x-data="{}" class="group block bg-white rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 overflow-hidden border border-gray-100 hover:border-emerald-200 cursor-pointer min-w-0 product-card" data-item='{{ $itemData }}' @click="window.openQuickView($el)" @keydown.enter="window.openQuickView($el)" role="button" tabindex="0">
     <div class="aspect-square bg-gray-50 overflow-hidden relative">
+        @if(auth()->user()?->canShareItemsOnWhatsapp())
+        <button type="button"
+            class="item-share-toggle absolute top-3 left-3 z-10 w-8 h-8 rounded-full bg-white/95 border border-gray-200 shadow-sm flex items-center justify-center"
+            data-share='@json($item->whatsappSharePayload())'
+            onclick="event.stopPropagation(); window.toggleItemShare(this)"
+            aria-pressed="false"
+            aria-label="{{ __('messages.whatsapp_chat') }}">
+            <span class="item-share-mark relative block w-4 h-4 rounded border border-gray-400"></span>
+        </button>
+        @endif
         @if($item->image_url)
             <img src="{{ asset('storage/' . $item->image_url) }}" alt="{{ $item->name }}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
         @else

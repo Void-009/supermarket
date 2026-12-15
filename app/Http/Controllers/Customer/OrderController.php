@@ -349,7 +349,7 @@ class OrderController extends Controller
                 return;
             }
 
-            Notification::send($recipients, new CustomerUpdatedOrder($order, $changes));
+            Notification::sendNow($recipients, new CustomerUpdatedOrder($order, $changes));
         } catch (\Throwable $e) {
             report($e);
         }

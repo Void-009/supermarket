@@ -15,6 +15,8 @@
         <p class="text-gray-500 mt-1">{{ __('messages.track_orders_desc') }}</p>
     </div>
 
+    <x-order-alert-opt-in />
+
     {{-- Flash Messages --}}
     @if(session('success'))
         @include('components.alert', ['type' => 'success', 'message' => session('success')])

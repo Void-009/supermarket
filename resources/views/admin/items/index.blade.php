@@ -272,6 +272,10 @@
             <button @click="bulkAction('change_category')" :disabled="!bulkCategory" class="px-3 py-1.5 text-sm font-medium text-white bg-emerald-500 hover:bg-emerald-600 rounded-lg transition-colors disabled:opacity-50">Move</button>
             <button @click="bulkAction('bulk_hide')" class="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors">Hide</button>
             <button @click="bulkAction('bulk_show')" class="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors">Show</button>
+            @if(auth()->user()->canShareItemsOnWhatsapp())
+            <button type="button" onclick="window.shareCheckedAdminItems('chat')" class="px-3 py-1.5 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors">WhatsApp chat</button>
+            <button type="button" onclick="window.shareCheckedAdminItems('status')" class="px-3 py-1.5 text-sm font-medium text-slate-900 bg-white border border-gray-200 hover:bg-gray-50 rounded-lg transition-colors">WhatsApp status</button>
+            @endif
         </div>
         <button @click="selectedIds = []; document.querySelectorAll('.item-checkbox').forEach(c => c.checked = false)" class="ml-auto text-sm text-emerald-700 hover:text-emerald-900 underline">Deselect all</button>
     </div>
@@ -285,7 +289,7 @@
                 @endphp
                 <x-admin-mobile-row>
                     <x-slot:leading>
-                        <input type="checkbox" value="{{ $item->id }}" :checked="selectedIds.includes({{ $item->id }})" class="item-checkbox rounded border-gray-300 text-emerald-500 focus:ring-emerald-500" @change="toggleSelect({{ $item->id }}, $event)">
+                        <input type="checkbox" value="{{ $item->id }}" @if(auth()->user()->canShareItemsOnWhatsapp()) data-share='@json($item->whatsappSharePayload())' @endif :checked="selectedIds.includes({{ $item->id }})" class="item-checkbox rounded border-gray-300 text-emerald-500 focus:ring-emerald-500" @change="toggleSelect({{ $item->id }}, $event)">
                     </x-slot:leading>
                     <x-slot:summary>
                         <div class="flex items-start gap-3">
@@ -356,7 +360,7 @@
                     @forelse($items as $item)
                     <tr class="hover:bg-gray-50/50 transition-colors">
                         <td class="px-2.5 py-4">
-                            <input type="checkbox" value="{{ $item->id }}" :checked="selectedIds.includes({{ $item->id }})" class="item-checkbox rounded border-gray-300 text-emerald-500 focus:ring-emerald-500" @change="toggleSelect({{ $item->id }}, $event)">
+                            <input type="checkbox" value="{{ $item->id }}" @if(auth()->user()->canShareItemsOnWhatsapp()) data-share='@json($item->whatsappSharePayload())' @endif :checked="selectedIds.includes({{ $item->id }})" class="item-checkbox rounded border-gray-300 text-emerald-500 focus:ring-emerald-500" @change="toggleSelect({{ $item->id }}, $event)">
                         </td>
                         <td class="px-2.5 py-4">
                             @if($item->image_url)

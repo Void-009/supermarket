@@ -3,15 +3,18 @@
 
 
 
-<section id="hero-section" <?php if($slideshowImages->count()): ?> x-data="heroSlideshow(<?php echo e($slideshowImages->count()); ?>)"
+<section id="hero-section" <?php if($slideshowImages->count() && $heroCollections->isEmpty()): ?> x-data="heroSlideshow(<?php echo e($slideshowImages->count()); ?>)"
     @touchstart.passive="startSwipe($event)" @touchend.passive="endSwipe($event)"
     @mousedown="startSwipe($event)" @mouseup="endSwipe($event)" <?php endif; ?>
-    class="relative overflow-hidden bg-gradient-to-br from-emerald-50 via-emerald-50 to-emerald-100">
+    class="relative overflow-hidden bg-gradient-to-br from-emerald-50 via-emerald-50 to-emerald-100" style="isolation:isolate;">
 
     <?php if($slideshowImages->count()): ?>
         
         <?php $__currentLoopData = $slideshowImages; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $idx => $slide): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-            <div :style="'opacity: ' + (current === <?php echo e($idx); ?> ? '1' : '0')"
+            <?php if($heroCollections->isNotEmpty() && $idx > 0): ?>
+                <?php continue; ?>
+            <?php endif; ?>
+            <div <?php if($heroCollections->isEmpty()): ?> :style="'opacity: ' + (current === <?php echo e($idx); ?> ? '1' : '0')" <?php endif; ?>
                  style="opacity: <?php echo e($idx === 0 ? '1' : '0'); ?>"
                  class="absolute inset-0 transition-opacity duration-700 ease-in-out"
                  aria-hidden="<?php echo e($idx === 0 ? 'false' : 'true'); ?>">
@@ -22,14 +25,16 @@
         <div class="absolute inset-0 bg-gradient-to-br from-emerald-900/80 via-emerald-900/60 to-gray-900/70"></div>
 
         
+        <?php if($heroCollections->isEmpty()): ?>
         <div class="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2 z-20">
             <?php $__currentLoopData = $slideshowImages; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $idx => $slide): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
                 <button @click="goTo(<?php echo e($idx); ?>)" :class="current === <?php echo e($idx); ?> ? 'w-8 bg-white' : 'w-3 bg-white/50'" class="h-2 rounded-full transition-all duration-300" :aria-label="'Go to slide <?php echo e($idx + 1); ?>'"></button>
             <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
         </div>
+        <?php endif; ?>
 
         
-        <?php if($slideshowImages->count() > 1): ?>
+        <?php if($slideshowImages->count() > 1 && $heroCollections->isEmpty()): ?>
             <button type="button" @click="prev()" aria-label="Previous slide"
                 class="absolute left-3 sm:left-6 top-1/2 -translate-y-1/2 z-30 flex items-center justify-center w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white/15 hover:bg-white/35 backdrop-blur-sm text-white shadow-lg transition-all duration-300 active:scale-90">
                 <i data-lucide="chevron-left" class="w-5 h-5"></i>
@@ -41,7 +46,10 @@
         <?php endif; ?>
     <?php endif; ?>
 
-    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-14">
+    <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 <?php echo e($heroCollections->isNotEmpty() ? 'py-3 sm:py-5' : 'py-8 sm:py-12 lg:py-14'); ?>">
+        <?php if($heroCollections->isNotEmpty()): ?>
+            <?php echo $__env->make('home.hero-collection', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?>
+        <?php else: ?>
         <div class="max-w-3xl mx-auto text-center">
             <div class="inline-flex items-center gap-2 <?php echo e($slideshowImages->count() ? 'bg-white/90 text-emerald-700' : 'bg-emerald-100 text-emerald-700'); ?> px-3 py-1 rounded-full text-xs sm:text-sm font-semibold mb-3">
                 <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
@@ -91,6 +99,7 @@
                 </div>
             </div>
         </div>
+        <?php endif; ?>
     </div>
 </section>
 
@@ -378,6 +387,97 @@ function marqueeManual() {
                 }
             };
             this.tween = requestAnimationFrame(stepFn);
+        },
+    };
+}
+
+function heroSwirl(deck) {
+    return {
+        deck: Array.isArray(deck) ? deck : [],
+        active: 0,
+        angle: 0,
+        paused: false,
+        frame: null,
+        playTimer: null,
+        touchX: null,
+        get current() {
+            return this.deck[this.active] || { title: '', url: '#', items: [], look: {}, duration_seconds: 30 };
+        },
+        start() {
+            this.queue();
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const tick = () => {
+                if (!this.paused) this.angle += 0.01;
+                this.frame = requestAnimationFrame(tick);
+            };
+            this.frame = requestAnimationFrame(tick);
+        },
+        destroy() {
+            if (this.frame) cancelAnimationFrame(this.frame);
+            if (this.playTimer) clearTimeout(this.playTimer);
+        },
+        queue() {
+            if (this.playTimer) clearTimeout(this.playTimer);
+            if (this.deck.length < 2) return;
+            const seconds = Math.min(86399, Math.max(5, Number(this.current.duration_seconds) || 30));
+            this.playTimer = setTimeout(() => {
+                this.active = (this.active + 1) % this.deck.length;
+                this.angle = 0;
+                this.queue();
+            }, seconds * 1000);
+        },
+        go(dot) {
+            this.active = dot;
+            this.angle = 0;
+            this.queue();
+        },
+        lookClass() {
+            const look = this.current.look || {};
+            if (look.mode === 'theme') return 'hero-look-' + (look.theme || 'emerald');
+            return '';
+        },
+        lookStyle() {
+            const look = this.current.look || {};
+            if (look.mode === 'color' && look.color) return 'background:' + look.color + ';';
+            if (look.mode === 'image' && look.image) {
+                return 'background-image:url(' + JSON.stringify(look.image) + ');background-size:cover;background-position:center;';
+            }
+            return '';
+        },
+        showStars() {
+            const look = this.current.look || {};
+            return look.mode === 'theme' && (look.theme === 'stars' || look.theme === 'space');
+        },
+        pose(i, total) {
+            if (total < 2) {
+                return 'transform:translate(-50%, -50%) scale(1);z-index:2;pointer-events:auto;';
+            }
+            const stage = this.$refs.stage;
+            const rx = stage ? Math.min(168, stage.clientWidth * 0.30) : 120;
+            const ry = Math.max(26, rx * 0.22);
+            const a = this.angle + (i / total) * Math.PI * 2;
+            const x = Math.cos(a) * rx;
+            const y = Math.sin(a) * ry;
+            const front = (Math.sin(a) + 1) / 2;
+            const scale = 0.76 + front * 0.3;
+            const z = Math.round(front * 30);
+            return 'transform:translate(calc(-50% + ' + x.toFixed(1) + 'px), calc(-50% + ' + y.toFixed(1) + 'px)) scale(' + scale.toFixed(3) + ');z-index:' + z + ';pointer-events:' + (front > 0.85 ? 'auto' : 'none') + ';';
+        },
+        nudge(dir) {
+            const total = (this.current.items || []).length;
+            this.angle += dir * ((Math.PI * 2) / Math.max(total, 1));
+        },
+        touchStart(e) {
+            this.paused = true;
+            this.touchX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+        },
+        touchEnd(e) {
+            const x = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+            if (this.touchX != null && Math.abs(x - this.touchX) > 36) {
+                this.nudge(x < this.touchX ? 1 : -1);
+            }
+            this.touchX = null;
+            if (e.changedTouches) this.paused = false;
         },
     };
 }

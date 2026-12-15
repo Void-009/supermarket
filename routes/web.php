@@ -1,51 +1,56 @@
 <?php
 
-use App\Http\Controllers\HomeController;
-use App\Http\Controllers\ShopController;
-use App\Http\Controllers\CartController;
-use App\Http\Controllers\CheckoutController;
-use App\Http\Controllers\PaymentController;
-use App\Http\Controllers\LanguageController;
-use App\Http\Controllers\FavoriteController;
-use App\Http\Controllers\Auth\LoginController;
-use App\Http\Controllers\Auth\RegisterController;
-use App\Http\Controllers\Auth\ForgotPasswordController;
-use App\Http\Controllers\Auth\ResetPasswordController;
-use App\Http\Controllers\Auth\EmailVerificationController;
-use App\Http\Controllers\Admin\DashboardController;
-use App\Http\Controllers\Admin\ItemController;
-use App\Http\Controllers\Admin\ItemReviewController;
-use App\Http\Controllers\Admin\VariationDuplicatesController;
+use App\Http\Controllers\Admin\AdminSearchController;
+use App\Http\Controllers\Admin\AnnouncementBannerController;
+use App\Http\Controllers\Admin\BankAccountController;
 use App\Http\Controllers\Admin\CategoryController;
-use App\Http\Controllers\Admin\OrderController;
-use App\Http\Controllers\Admin\SyncController;
-use App\Http\Controllers\Admin\UserController;
-use App\Http\Controllers\Admin\PaymentSettingController;
-use App\Http\Controllers\Admin\PosSyncDashboardController;
+use App\Http\Controllers\Admin\ChatController as AdminChatController;
+use App\Http\Controllers\Admin\ComplaintController as AdminComplaintController;
+use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\HeroCollectionController;
 use App\Http\Controllers\Admin\DeliveryLocationController;
 use App\Http\Controllers\Admin\DeliverySettingsController;
-use App\Http\Controllers\Admin\SlideshowImageController;
-use App\Http\Controllers\Admin\RevenueController;
-use App\Http\Controllers\Admin\ComplaintController as AdminComplaintController;
-use App\Http\Controllers\Api\SearchController;
-use App\Http\Controllers\Admin\BankAccountController;
 use App\Http\Controllers\Admin\DiscountCampaignController;
-use App\Http\Controllers\Customer\OrderController as CustomerOrderController;
-use App\Http\Controllers\Customer\ComplaintController as CustomerComplaintController;
+use App\Http\Controllers\Admin\ItemController;
+use App\Http\Controllers\Admin\NotificationController;
+use App\Http\Controllers\Admin\ItemReviewController;
+use App\Http\Controllers\Admin\OrderController;
+use App\Http\Controllers\Admin\PaymentSettingController;
+use App\Http\Controllers\Admin\PosSyncDashboardController;
+use App\Http\Controllers\Admin\RevenueController;
+use App\Http\Controllers\Admin\SlideshowImageController;
+use App\Http\Controllers\Admin\SyncController;
+use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Admin\VariationDuplicatesController;
+use App\Http\Controllers\Api\SearchController;
+use App\Http\Controllers\Auth\EmailVerificationController;
+use App\Http\Controllers\Auth\ForgotPasswordController;
+use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\Auth\ResetPasswordController;
+use App\Http\Controllers\CartController;
 use App\Http\Controllers\ChatController;
-use App\Http\Controllers\Admin\ChatController as AdminChatController;
-use App\Http\Controllers\Admin\AdminSearchController;
-use App\Http\Controllers\PushSubscriptionController;
-use App\Http\Controllers\PriceCheckerController;
+use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\CollectionController;
 use App\Http\Controllers\ContactController;
-use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Customer\ComplaintController as CustomerComplaintController;
+use App\Http\Controllers\Customer\OrderController as CustomerOrderController;
+use App\Http\Controllers\FavoriteController;
+use App\Http\Controllers\HomeController;
+use App\Http\Controllers\LanguageController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PriceCheckerController;
+use App\Http\Controllers\PushSubscriptionController;
+use App\Http\Controllers\ShopController;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 
 // Language switching
 Route::get('/lang/{locale}', [LanguageController::class, 'switch'])->name('lang.switch');
 
 // Public routes
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/collection/{heroCollection}', [CollectionController::class, 'show'])->name('collection.show');
 
 // Static pages
 Route::view('/about', 'pages.about')->name('about');
@@ -135,6 +140,7 @@ Route::post('/reset-password', [ResetPasswordController::class, 'reset'])->name(
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'admin'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/live', [DashboardController::class, 'live'])->name('dashboard.live');
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications');
 
     // Live search for the current admin page context
     Route::get('/api/search', [AdminSearchController::class, 'search'])->name('search');
@@ -205,6 +211,27 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'admin'])-
         Route::delete('/slideshow-images/{slideshowImage}', [SlideshowImageController::class, 'destroy'])->name('slideshow-images.destroy');
     });
 
+    Route::middleware('can:manage_categories')->group(function () {
+        Route::get('/hero-collection', [HeroCollectionController::class, 'index'])->name('hero-collection.index');
+        Route::post('/hero-collection', [HeroCollectionController::class, 'store'])->name('hero-collection.store');
+        Route::get('/hero-collection/{heroCollection}/edit', [HeroCollectionController::class, 'edit'])->name('hero-collection.edit');
+        Route::put('/hero-collection/{heroCollection}', [HeroCollectionController::class, 'update'])->name('hero-collection.update');
+        Route::delete('/hero-collection/{heroCollection}', [HeroCollectionController::class, 'destroy'])->name('hero-collection.destroy');
+        Route::get('/hero-collection/{heroCollection}/search', [HeroCollectionController::class, 'search'])->name('hero-collection.search');
+        Route::post('/hero-collection/{heroCollection}/items', [HeroCollectionController::class, 'addItem'])->name('hero-collection.items.store');
+        Route::delete('/hero-collection/{heroCollection}/items/{heroCollectionItem}', [HeroCollectionController::class, 'removeItem'])->name('hero-collection.items.destroy');
+        Route::post('/hero-collection/{heroCollection}/items/{heroCollectionItem}/move/{direction}', [HeroCollectionController::class, 'moveItem'])->name('hero-collection.items.move');
+    });
+
+    Route::middleware('can:manage_categories')->group(function () {
+        Route::get('/announcement-banners', [AnnouncementBannerController::class, 'index'])->name('announcement-banners.index');
+        Route::post('/announcement-banners/speed', [AnnouncementBannerController::class, 'updateSpeed'])->name('announcement-banners.speed');
+        Route::post('/announcement-banners', [AnnouncementBannerController::class, 'store'])->name('announcement-banners.store');
+        Route::put('/announcement-banners/{announcementBanner}', [AnnouncementBannerController::class, 'update'])->name('announcement-banners.update');
+        Route::post('/announcement-banners/{announcementBanner}/toggle', [AnnouncementBannerController::class, 'toggle'])->name('announcement-banners.toggle');
+        Route::delete('/announcement-banners/{announcementBanner}', [AnnouncementBannerController::class, 'destroy'])->name('announcement-banners.destroy');
+    });
+
     // Payment Settings
     Route::middleware('can:manage_payment_settings')->group(function () {
         Route::get('/payment-settings', [PaymentSettingController::class, 'index'])->name('payment-settings.index');
@@ -223,6 +250,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'admin'])-
         Route::put('/orders/{order}/verify-payment', [OrderController::class, 'verifyPayment'])->name('orders.verify-payment');
         Route::get('/orders/{order}/receipt/bank', [OrderController::class, 'viewBankReceipt'])->name('orders.receipt.bank');
         Route::get('/orders/{order}/receipt', [OrderController::class, 'receipt'])->name('orders.receipt');
+        Route::get('/orders/{order}/pos-barcodes', [OrderController::class, 'posBarcodes'])->name('orders.pos-barcodes');
         Route::get('/orders/{order}/receipt/download', [OrderController::class, 'downloadReceipt'])->name('orders.receipt.download');
         Route::post('/orders/{order}/email-receipt', [OrderController::class, 'emailReceipt'])->name('orders.email-receipt');
         Route::put('/orders/{order}/confirm-delivery-fee', [OrderController::class, 'confirmDeliveryFee'])->name('orders.confirm-delivery-fee');

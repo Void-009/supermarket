@@ -132,7 +132,15 @@ class User extends Authenticatable implements MustVerifyEmail
 
         $permissions = $this->permissions ?? [];
 
-        return $permissions[$permission] ?? false;
+        return (bool) ($permissions[$permission] ?? false);
+    }
+
+    /**
+     * Shop WhatsApp share is for staff only, and only when that permission is on.
+     */
+    public function canShareItemsOnWhatsapp(): bool
+    {
+        return $this->isAdminOrAgent() && $this->hasPermission('share_whatsapp');
     }
 
     /**
@@ -174,6 +182,7 @@ class User extends Authenticatable implements MustVerifyEmail
                 'manage_complaints' => true,
                 'manage_discounts' => true,
                 'manage_chat' => true,
+                'share_whatsapp' => true,
                 'reverse_orders' => true,
                 'restore_cancelled_orders' => true,
             ],
@@ -190,6 +199,7 @@ class User extends Authenticatable implements MustVerifyEmail
                 'manage_complaints' => true,
                 'manage_discounts' => true,
                 'manage_chat' => true,
+                'share_whatsapp' => true,
                 'reverse_orders' => false,
                 'restore_cancelled_orders' => false,
             ],
@@ -206,6 +216,7 @@ class User extends Authenticatable implements MustVerifyEmail
                 'manage_complaints' => true,
                 'manage_discounts' => false,
                 'manage_chat' => true,
+                'share_whatsapp' => true,
                 'reverse_orders' => false,
                 'restore_cancelled_orders' => false,
             ],

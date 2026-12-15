@@ -213,9 +213,8 @@ class CheckoutController extends Controller
     }
 
     /**
-     * Push a browser notification to every staff member who can action orders.
-     * Queued, so it needs a worker running; guarded so a notification problem
-     * can never fail an order that was already persisted.
+     * Push a device notification to every staff member who can action orders.
+     * Sent immediately so it still rings when no queue worker is running.
      */
     private function alertStaffAboutNewOrder(Order $order): void
     {
@@ -226,7 +225,7 @@ class CheckoutController extends Controller
                 return;
             }
 
-            Notification::send($recipients, new NewOrderReceived($order));
+            Notification::sendNow($recipients, new NewOrderReceived($order));
         } catch (\Throwable $e) {
             report($e);
         }

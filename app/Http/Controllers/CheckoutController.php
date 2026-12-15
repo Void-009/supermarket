@@ -288,12 +288,9 @@ class CheckoutController extends Controller
     }
 
     /**
-     * Push a browser notification to every staff member who can action orders,
-     * so a new order is seen immediately instead of on the next dashboard visit.
-     *
-     * The notification is queued (QUEUE_CONNECTION=database), so it needs a
-     * worker running. Failures here must never break a completed checkout, so
-     * recipient resolution and dispatch are both guarded.
+     * Push a device notification to every staff member who can action orders.
+     * Sent immediately so it still rings when no queue worker is running.
+     * Failures here must never break a completed checkout.
      */
     private function alertStaffAboutNewOrder(Order $order): void
     {
@@ -304,7 +301,7 @@ class CheckoutController extends Controller
                 return;
             }
 
-            Notification::send($recipients, new NewOrderReceived($order));
+            Notification::sendNow($recipients, new NewOrderReceived($order));
         } catch (\Throwable $e) {
             report($e);
         }

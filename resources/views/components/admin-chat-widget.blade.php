@@ -1,10 +1,8 @@
 <div x-data="adminChatWidget()" x-init="init()" x-cloak>
     {{-- Chat Bubble Button --}}
-    {{-- Anchored to the LEFT edge and offset the same way as the customer-facing
-         cart / WhatsApp stack in layouts/main.blade.php (left-4 sm:left-6,
-         bottom-6, plus the safe-area insets), so it reads as a matching floating
-         action button instead of a raw 1.25rem corner-hugging element. The
-         safe-area insets are inline margins because Tailwind's arbitrary-value
+    {{-- Anchored to the right edge (right-4 sm:right-6, bottom-6, plus the
+         safe-area insets) so it stays clear of the left-side admin navigation.
+         The safe-area insets are inline margins because Tailwind's arbitrary-value
          parser will not accept env() cleanly; without them the button sat under
          the iOS home indicator and read as half cut off. --}}
     <button @click="toggle()"
@@ -14,8 +12,8 @@
         x-transition:leave="transition ease-in duration-200"
         x-transition:leave-start="opacity-100 translate-y-0"
         x-transition:leave-end="opacity-0 translate-y-4"
-        class="fixed z-[80] left-4 sm:left-6 bottom-6 w-14 h-14 bg-emerald-500 hover:bg-emerald-600 rounded-full shadow-lg flex items-center justify-center transition-all hover:scale-110 group no-print relative"
-        style="box-shadow: 0 4px 20px rgba(34, 197, 94, 0.4); margin-bottom: env(safe-area-inset-bottom, 0px); margin-left: env(safe-area-inset-left, 0px);"
+        class="fixed z-[80] right-4 sm:right-6 bottom-6 w-14 h-14 bg-emerald-500 hover:bg-emerald-600 rounded-full shadow-lg flex items-center justify-center transition-all hover:scale-110 group no-print"
+        style="box-shadow: 0 4px 20px rgba(34, 197, 94, 0.4); margin-bottom: env(safe-area-inset-bottom, 0px); margin-right: env(safe-area-inset-right, 0px);"
         :class="{ 'bg-red-500 hover:bg-red-600': open }"
         title="Conversations">
         <template x-if="!open">
@@ -31,22 +29,22 @@
         <template x-if="totalUnread > 0 && !open">
             <span class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold h-5 w-5 flex items-center justify-center rounded-full shadow" x-text="totalUnread > 99 ? '99+' : totalUnread"></span>
         </template>
-        <span class="absolute -top-10 left-0 bg-gray-900 text-white text-xs font-medium px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none" x-text="open ? 'Close' : 'Conversations'">
+        <span class="absolute -top-10 right-0 bg-gray-900 text-white text-xs font-medium px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none" x-text="open ? 'Close' : 'Conversations'">
         </span>
     </button>
 
     {{-- Chat Panel --}}
     <div x-show="open" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0 translate-y-4 scale-95" x-transition:enter-end="opacity-100 translate-y-0 scale-100" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100 translate-y-0 scale-100" x-transition:leave-end="opacity-0 translate-y-4 scale-95"
-        {{-- Shares the button's left anchor and safe-area insets so the panel
-             opens squarely on top of it. Width is 100vw - 2rem against a 1rem
-             left offset, leaving a matching 1rem on the right: fully on screen
-             at any width. Height is capped against the dynamic viewport so the
-             top cannot run off a short window. bottom-[6.5rem] clears the
-             56px button sitting at bottom-6, leaving a 24px gap. The safe-area
-             terms are inline margins because they combine an env() lookup with
-             a Tailwind arbitrary value, which the parser will not accept. --}}
-        class="fixed z-[90] left-4 sm:left-6 bottom-[6.5rem] w-[min(420px,calc(100vw-2rem))] h-[min(560px,calc(100dvh-8rem))] bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col overflow-hidden"
-        style="margin-bottom: env(safe-area-inset-bottom, 0px); margin-left: env(safe-area-inset-left, 0px);"
+        {{-- Shares the button's right anchor and safe-area insets so the panel
+             opens squarely above it. Width is capped at 100vw - 2rem so a 1rem
+             inset remains on the narrow side. Height is capped against the
+             dynamic viewport so the top cannot run off a short window.
+             bottom-[6.5rem] clears the 56px button sitting at bottom-6, leaving
+             a 24px gap. The safe-area terms are inline margins because they
+             combine an env() lookup with a Tailwind arbitrary value, which the
+             parser will not accept. --}}
+        class="fixed z-[90] right-4 sm:right-6 bottom-[6.5rem] w-[min(420px,calc(100vw-2rem))] h-[min(560px,calc(100dvh-8rem))] bg-white rounded-2xl shadow-2xl border border-gray-200 flex flex-col overflow-hidden"
+        style="margin-bottom: env(safe-area-inset-bottom, 0px); margin-right: env(safe-area-inset-right, 0px);"
         @click.away="open = false">
         {{-- Header --}}
         <div class="bg-emerald-500 text-white px-5 py-4 flex items-center justify-between shrink-0">
@@ -164,10 +162,19 @@
                 csrf: document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '',
 
                 init() {
+                    var self = this;
                     if (window.Echo) {
                         this.fetchChats();
                         this.listenAdminChannel();
                     }
+                    window.addEventListener('open-admin-chat', function (e) {
+                        var detail = e.detail || {};
+                        self.open = true;
+                        self.fetchChats();
+                        if (detail.id) {
+                            self.selectChat({ id: detail.id, customer_name: detail.name || 'Chat' });
+                        }
+                    });
                 },
 
                 toggle() {

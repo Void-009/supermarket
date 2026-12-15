@@ -53,12 +53,13 @@ class PushNotificationService
             'endpoint' => $sub->endpoint,
             'authToken' => $sub->auth_key,
             'publicKey' => $sub->p256dh_key,
-            'contentEncoding' => 'aesgcm',
+            'contentEncoding' => 'aes128gcm',
         ]);
 
         $this->webPush->queueNotification(
             $subscription,
-            json_encode($payload)
+            json_encode($payload),
+            ['urgency' => 'high', 'TTL' => 60 * 60 * 12]
         );
     }
 

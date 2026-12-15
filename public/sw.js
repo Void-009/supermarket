@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mdelight-v6';
+const CACHE_NAME = 'mdelight-v7';
 
 // Base path derived from where the service worker is served
 const BASE_PATH = self.registration.scope;
@@ -147,8 +147,9 @@ self.addEventListener('push', function (event) {
         data: data.data || {},
         actions: data.actions || [],
         tag: data.tag || 'default',
-        renotify: data.renotify || false,
+        renotify: data.renotify !== false,
         requireInteraction: true,
+        silent: false,
     };
 
     if (data.image) {

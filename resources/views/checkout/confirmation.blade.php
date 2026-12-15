@@ -30,6 +30,16 @@
         </div>
     </div>
 
+    @auth
+        <x-order-alert-opt-in />
+    @else
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 mb-6 text-sm text-emerald-900">
+            <p class="font-semibold">Want a sound on your phone when this order moves?</p>
+            <p class="mt-1 text-emerald-800">Sign in on this phone and turn on order alerts. Then you will hear it when the order is being prepared, on the way, or delivered, even if the browser is closed.</p>
+            <a href="{{ route('login') }}" class="inline-flex mt-3 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition-colors">Sign in</a>
+        </div>
+    @endauth
+
     {{-- Order Details Card --}}
     <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-8">
 

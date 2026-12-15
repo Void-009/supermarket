@@ -47,6 +47,7 @@ class CatalogController extends Controller
             ->parents()
             ->with(['category', 'variations.parentItem'])
             ->withCount('orderItems')
+            ->orderImagesFirst()
             ->orderByDesc('order_items_count')
             ->limit(12)
             ->get();
@@ -56,6 +57,7 @@ class CatalogController extends Controller
                 ->parents()
                 ->with(['category', 'variations.parentItem'])
                 ->withCount('orderItems')
+                ->orderImagesFirst()
                 ->inRandomOrder()
                 ->limit(12)
                 ->get();
@@ -65,6 +67,7 @@ class CatalogController extends Controller
             ->parents()
             ->with(['category', 'variations.parentItem'])
             ->withCount('orderItems')
+            ->orderImagesFirst()
             ->latest()
             ->limit(12)
             ->get();
@@ -121,6 +124,7 @@ class CatalogController extends Controller
     {
         $query = Item::visible()
             ->parents()
+            ->orderImagesFirst()
             ->with(['category', 'images', 'variations.parentItem'])
             ->withCount('orderItems');
 

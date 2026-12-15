@@ -127,7 +127,7 @@ class OrderController extends Controller
             $order->update(['status' => 'cancelled']);
 
             if ($order->user) {
-                $order->user->notify(new OrderStatusUpdated($order, $oldStatus, 'cancelled'));
+                $order->user->notifyNow(new OrderStatusUpdated($order, $oldStatus, 'cancelled'));
             }
 
             return response()->json([
@@ -176,7 +176,7 @@ class OrderController extends Controller
         $order->update(['status' => $newStatus]);
 
         if ($order->user) {
-            $order->user->notify(new OrderStatusUpdated($order, $oldStatus, $newStatus));
+            $order->user->notifyNow(new OrderStatusUpdated($order, $oldStatus, $newStatus));
         }
 
         if ($newStatus === 'paid') {
@@ -251,7 +251,7 @@ class OrderController extends Controller
         $order->update(['status' => $newStatus]);
 
         if ($order->user) {
-            $order->user->notify(new OrderStatusUpdated($order, $oldStatus, $newStatus));
+            $order->user->notifyNow(new OrderStatusUpdated($order, $oldStatus, $newStatus));
         }
 
         return response()->json([
@@ -295,7 +295,7 @@ class OrderController extends Controller
                 $oldStatus = $order->status;
                 $order->update(['status' => 'processing']);
                 if ($order->user) {
-                    $order->user->notify(new OrderStatusUpdated($order, $oldStatus, 'processing'));
+                    $order->user->notifyNow(new OrderStatusUpdated($order, $oldStatus, 'processing'));
                 }
                 if (! $order->processed_by) {
                     $order->update(['processed_by' => auth()->id(), 'processed_at' => now()]);

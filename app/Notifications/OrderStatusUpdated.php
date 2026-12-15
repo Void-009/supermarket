@@ -3,14 +3,10 @@
 namespace App\Notifications;
 
 use App\Models\Order;
-use App\Services\PushNotificationService;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
-class OrderStatusUpdated extends Notification implements ShouldQueue
+class OrderStatusUpdated extends Notification
 {
-    use Queueable;
 
     public function __construct(
         public Order $order,
@@ -29,7 +25,9 @@ class OrderStatusUpdated extends Notification implements ShouldQueue
             'new' => 'New',
             'pending' => 'Pending',
             'confirmed' => 'Confirmed',
-            'processing' => 'Processing',
+            'processing' => 'Being prepared',
+            'paid' => 'Paid',
+            'shipped' => 'On the way',
             'ready' => 'Ready for Delivery',
             'out_for_delivery' => 'Out for Delivery',
             'delivered' => 'Delivered',
@@ -57,10 +55,4 @@ class OrderStatusUpdated extends Notification implements ShouldQueue
         ];
     }
 
-    public function viaQueues(): array
-    {
-        return [
-            PushChannel::class => 'push-notifications',
-        ];
-    }
 }

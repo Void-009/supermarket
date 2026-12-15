@@ -81,7 +81,7 @@
         </div>
     @else
 
-        <form action="{{ route('checkout.place') }}" method="POST" enctype="multipart/form-data" x-data="checkoutPage()" @submit.prevent="submitOrder" novalidate class="checkout-form flex flex-col lg:flex-row gap-2 lg:gap-8">
+        <form action="{{ route('checkout.place') }}" method="POST" enctype="multipart/form-data" x-data="checkoutPage()" @submit.prevent="submitOrder" @input="onFormInput($event)" @change="onFormChange($event)" @focusout="onFormFocusOut($event)" novalidate class="checkout-form flex flex-col lg:flex-row gap-2 lg:gap-8">
             @csrf
 
             {{-- Left: Checkout Form. One page on every screen size. --}}
@@ -95,7 +95,8 @@
                     <button type="button" class="checkout-contact-toggle flex items-center gap-2 w-full text-left" x-show="deliveryMethod === 'delivery'" x-cloak @click="contactOpen = !contactOpen" :aria-expanded="contactOpen">
                         <span class="min-w-0 flex-1">
                             <span class="block text-[13px] font-semibold text-gray-900 truncate" x-text="contactTitle"></span>
-                            <span class="block text-[11px] text-gray-500 truncate" x-show="contactLine" x-text="contactLine"></span>
+                            <span class="block text-[11px] text-gray-500 truncate" x-show="contactLine && (contactOpen || !contactFieldError)" x-text="contactLine"></span>
+                            <span class="block text-[11px] text-red-500 truncate" x-show="!contactOpen && contactFieldError" x-cloak x-text="contactFieldError"></span>
                         </span>
                         <svg class="w-4 h-4 text-gray-500 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" :style="contactOpen ? 'transform: rotate(180deg)' : ''"><path d="M5.4 7.5a1 1 0 0 1 1.4 0L10 10.7l3.2-3.2a1 1 0 1 1 1.4 1.4l-3.9 3.9a1 1 0 0 1-1.4 0l-3.9-3.9a1 1 0 0 1 0-1.4z"/></svg>
                     </button>
@@ -351,7 +352,7 @@
                         <h2 class="hidden lg:block text-sm lg:text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">{{ __('messages.payment_method') }}</h2>
                     </div>
 
-                    <div class="checkout-stack grid grid-cols-2 gap-2 lg:grid-cols-1 lg:gap-4">
+                    <div class="checkout-stack grid grid-cols-2 gap-2 lg:grid-cols-1 lg:gap-4" x-ref="payment_method">
                         <label class="flex items-center gap-2 lg:gap-4 p-2 lg:p-4 border-2 rounded-xl transition-all" :class="deliveryMethod === 'delivery' ? 'border-gray-100 bg-gray-50/50 opacity-60' : (paymentMethod === 'cash_on_delivery' ? 'border-emerald-500 bg-emerald-50 cursor-pointer' : 'border-gray-200 hover:border-gray-300 cursor-pointer')">
                             <input type="radio" name="payment_method" value="cash_on_delivery" x-model="paymentMethod" :disabled="deliveryMethod === 'delivery'" class="w-4 h-4 text-emerald-500 border-gray-300 focus:ring-emerald-500 disabled:opacity-50">
                             <div class="flex items-center gap-2 lg:gap-3 flex-1 min-w-0">
@@ -371,7 +372,7 @@
                         </label>
 
                         <label class="flex items-center gap-2 lg:gap-4 p-2 lg:p-4 border-2 rounded-xl cursor-pointer transition-all" :class="paymentMethod === 'bank_transfer' ? 'border-emerald-500 bg-emerald-50' : 'border-gray-200 hover:border-gray-300'">
-                            <input type="radio" name="payment_method" value="bank_transfer" x-model="paymentMethod" class="w-4 h-4 text-emerald-500 border-gray-300 focus:ring-emerald-500">
+                            <input type="radio" name="payment_method" value="bank_transfer" x-model="paymentMethod" @click="onBankTransferPicked()" class="w-4 h-4 text-emerald-500 border-gray-300 focus:ring-emerald-500">
                             <div class="flex items-center gap-2 lg:gap-3 flex-1 min-w-0">
                                 <i data-lucide="building" class="hidden lg:block w-5 h-5 text-emerald-600"></i>
                                 <div class="min-w-0">
@@ -494,8 +495,8 @@
 
                     {{-- Place Order Button (Desktop) --}}
                     <button type="submit" class="hidden lg:flex mt-6 items-center justify-center gap-2 w-full py-3.5 font-bold rounded-xl transition-colors"
-                            :disabled="submitting || receiptBlocked"
-                            :class="receiptBlocked ? 'bg-amber-100 text-amber-800 border-2 border-amber-300 cursor-not-allowed' : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25'">
+                            :disabled="submitting"
+                            :class="receiptBlocked ? 'bg-amber-100 text-amber-800 border-2 border-amber-300' : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25'">
                         <svg x-show="submitting" class="animate-spin w-5 h-5" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
                         <i x-show="receiptBlocked" data-lucide="alert-triangle" class="w-5 h-5 flex-shrink-0"></i>
                         <span class="text-center leading-tight" x-text="receiptBlocked ? '{{ __('messages.upload_receipt_cta') }}' : '{{ __('messages.place_order') }} — ₦' + formatNumber(grandTotal)"></span>
@@ -515,9 +516,9 @@
                         <p class="text-[11px] font-medium text-gray-500" x-text="totalQuantity + ' {{ __('messages.items_in_cart') }}'"></p>
                         <p class="text-[11px] font-bold text-emerald-600">{{ __('messages.view_order_summary') }}</p>
                     </button>
-                    <button type="submit" :disabled="submitting || receiptBlocked"
+                    <button type="submit" :disabled="submitting"
                         class="flex-1 min-w-0 flex items-center justify-center gap-2 py-2.5 font-bold rounded-xl transition-all"
-                        :class="receiptBlocked ? 'bg-amber-100 text-amber-800 border-2 border-amber-300 cursor-not-allowed' : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 active:scale-[0.98]'">
+                        :class="receiptBlocked ? 'bg-amber-100 text-amber-800 border-2 border-amber-300' : 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-lg shadow-emerald-500/25 active:scale-[0.98]'">
                         <svg x-show="submitting" class="animate-spin w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
                         <i x-show="receiptBlocked" data-lucide="alert-triangle" class="w-4 h-4 flex-shrink-0"></i>
                         <span class="text-center leading-tight truncate" :class="receiptBlocked ? 'text-xs' : 'text-sm'" x-text="receiptBlocked ? '{{ __('messages.upload_receipt_cta') }}' : '{{ __('messages.place_order') }} — ₦' + formatNumber(grandTotal)"></span>
@@ -670,15 +671,19 @@ function checkoutPage() {
 
     var ERR = {
         name: @json(__('messages.required_field')),
+        nameLong: @json(__('messages.name_too_long')),
         phone: @json(__('messages.required_field')),
+        phoneInvalid: @json(__('messages.invalid_phone')),
         email: @json(__('messages.invalid_email')),
         delivery: @json(__('messages.select_delivery_method_error')),
         area: @json(__('messages.select_delivery_area_error')),
         address: @json(__('messages.enter_delivery_address')),
         payment: @json(__('messages.select_payment_method_error')),
+        notes: @json(__('messages.notes_too_long')),
         receipt: @json(__('messages.upload_receipt_error')),
         receiptType: @json(__('messages.invalid_receipt_type')),
         receiptSize: @json(__('messages.receipt_too_large')),
+        receiptEmpty: @json(__('messages.receipt_empty')),
     };
 
     return {
@@ -707,6 +712,7 @@ function checkoutPage() {
         summaryOpen: false,
         contactOpen: true,
         fieldErrors: {},
+        attempted: false,
 
         get contactTitle() {
             var name = (this.$refs.customerName && this.$refs.customerName.value || '').trim();
@@ -719,6 +725,10 @@ function checkoutPage() {
             return [phone, email].filter(Boolean).join(' · ');
         },
 
+        get contactFieldError() {
+            return this.fieldErrors.customer_name || this.fieldErrors.customer_phone || this.fieldErrors.customer_email || '';
+        },
+
         init() {
             this.$watch('deliveryMethod', (val) => {
                 if (val === 'delivery') {
@@ -727,7 +737,12 @@ function checkoutPage() {
                 } else if (val === 'pickup') {
                     this.contactOpen = true;
                 }
+                this.reconcileErrors();
                 this.$nextTick(() => { if (typeof lucide !== 'undefined') lucide.createIcons(); });
+            });
+            this.$watch('paymentMethod', (val) => {
+                if (val !== 'bank_transfer') this.receiptError = '';
+                if (val) this.clearFieldError('payment_method');
             });
             if (this.deliveryMethod === 'delivery') {
                 this.paymentMethod = 'bank_transfer';
@@ -735,36 +750,163 @@ function checkoutPage() {
             }
         },
 
-        /** Pure check of the fields visible on slide n. Does not mutate state. */
-        collectErrors(n) {
-            var errs = {};
+        fieldValue(refName) {
+            var el = this.$refs[refName];
+            return (el && el.value ? String(el.value) : '').trim();
+        },
 
-            if (n === 1) {
-                var name = (this.$refs.customerName && this.$refs.customerName.value || '').trim();
-                var phone = (this.$refs.customerPhone && this.$refs.customerPhone.value || '').trim();
-                var email = (this.$refs.customerEmail && this.$refs.customerEmail.value || '').trim();
-                if (!name) errs.customer_name = ERR.name;
-                if (!phone) errs.customer_phone = ERR.phone;
-                if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.customer_email = ERR.email;
+        phoneMessage(phone) {
+            if (!phone) return ERR.phone;
+            if (phone.length > 50) return ERR.phoneInvalid;
+            var compact = phone.replace(/[\s().-]/g, '');
+            if (compact.charAt(0) === '+') compact = compact.slice(1);
+            if (!/^\d{7,15}$/.test(compact)) return ERR.phoneInvalid;
+            return '';
+        },
+
+        /** Current problem for one field, or '' when that field is fine. */
+        messageFor(key) {
+            if (key === 'customer_name') {
+                var name = this.fieldValue('customerName');
+                if (!name) return ERR.name;
+                if (name.length > 255) return ERR.nameLong;
+                return '';
             }
-
-            if (n === 2) {
-                if (!this.deliveryMethod) {
-                    errs.delivery_method = ERR.delivery;
-                } else if (this.deliveryMethod === 'delivery') {
-                    if (this.showFeeSelector && !this.selectedLocationId) {
-                        errs.delivery_location_id = ERR.area;
-                    }
-                    var addr = this.$refs.deliveryAddress;
-                    if (!addr || !addr.value.trim()) errs.delivery_address = ERR.address;
+            if (key === 'customer_phone') return this.phoneMessage(this.fieldValue('customerPhone'));
+            if (key === 'customer_email') {
+                var email = this.fieldValue('customerEmail');
+                if (!email) return '';
+                if (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return ERR.email;
+                return '';
+            }
+            if (key === 'delivery_method') return this.deliveryMethod ? '' : ERR.delivery;
+            if (key === 'delivery_location_id') {
+                if (this.deliveryMethod !== 'delivery' || !this.showFeeSelector) return '';
+                return this.selectedLocationId ? '' : ERR.area;
+            }
+            if (key === 'delivery_address') {
+                if (this.deliveryMethod !== 'delivery') return '';
+                return this.fieldValue('deliveryAddress') ? '' : ERR.address;
+            }
+            if (key === 'payment_method') {
+                if (this.deliveryMethod === 'delivery') {
+                    return this.paymentMethod === 'bank_transfer' ? '' : ERR.payment;
                 }
+                return this.paymentMethod ? '' : ERR.payment;
             }
+            return '';
+        },
 
-            if (n === 3 && !this.paymentMethod) {
-                errs.payment_method = ERR.payment;
+        allFieldErrors() {
+            var errs = {};
+            var keys = ['customer_name', 'customer_phone', 'customer_email', 'delivery_method', 'delivery_location_id', 'delivery_address', 'payment_method'];
+            for (var i = 0; i < keys.length; i++) {
+                var msg = this.messageFor(keys[i]);
+                if (msg) errs[keys[i]] = msg;
             }
-
             return errs;
+        },
+
+        setFieldError(key, msg) {
+            if (this.fieldErrors[key] === msg) return;
+            var next = Object.assign({}, this.fieldErrors);
+            next[key] = msg;
+            this.fieldErrors = next;
+        },
+
+        clearFieldError(key) {
+            if (!this.fieldErrors[key]) return;
+            var next = Object.assign({}, this.fieldErrors);
+            delete next[key];
+            this.fieldErrors = next;
+        },
+
+        /** A phone or email that has text but is not valid yet. Don't flash "invalid" on every keystroke. */
+        isIncompleteFormat(key) {
+            if (key === 'customer_phone') {
+                var phone = this.fieldValue('customerPhone');
+                return phone !== '' && this.phoneMessage(phone) !== '';
+            }
+            if (key === 'customer_email') {
+                var email = this.fieldValue('customerEmail');
+                return email !== '' && this.messageFor('customer_email') !== '';
+            }
+            return false;
+        },
+
+        /**
+         * Keep the red text in step with the form.
+         * Leaving a field, changing it, or placing the order may reveal an error.
+         * Typing clears an error as soon as the field is valid, and drops a stale
+         * "required" message as soon as the customer starts fixing it.
+         */
+        syncField(key, committed) {
+            var msg = this.messageFor(key);
+            var showing = !!this.fieldErrors[key];
+            if (!committed && msg && this.isIncompleteFormat(key)) {
+                if (showing) this.clearFieldError(key);
+                return;
+            }
+            if (!msg) {
+                if (showing) this.clearFieldError(key);
+                return;
+            }
+            if (committed || this.attempted || showing) this.setFieldError(key, msg);
+        },
+
+        reconcileErrors() {
+            if (this.attempted) {
+                this.fieldErrors = this.allFieldErrors();
+                if (this.paymentMethod === 'bank_transfer' && this.receiptFile && this.receiptError === ERR.receipt) {
+                    this.receiptError = '';
+                }
+                return;
+            }
+            var next = {};
+            var keys = Object.keys(this.fieldErrors);
+            for (var i = 0; i < keys.length; i++) {
+                var msg = this.messageFor(keys[i]);
+                if (msg) next[keys[i]] = msg;
+            }
+            this.fieldErrors = next;
+        },
+
+        fieldKey(el) {
+            var name = el && el.name;
+            if (name === 'customer_name' || name === 'customer_phone' || name === 'customer_email' || name === 'delivery_address' || name === 'delivery_location_id') {
+                return name;
+            }
+            return '';
+        },
+
+        onFormInput(e) {
+            var key = this.fieldKey(e.target);
+            if (key) this.syncField(key, false);
+        },
+
+        onFormChange(e) {
+            var key = this.fieldKey(e.target);
+            if (key) this.syncField(key, true);
+        },
+
+        onFormFocusOut(e) {
+            var key = this.fieldKey(e.target);
+            if (key) this.syncField(key, true);
+        },
+
+        onBankTransferPicked() {
+            this.attempted = true;
+            if (this._bankPickQueued) return;
+            this._bankPickQueued = true;
+            var self = this;
+            this.$nextTick(function () {
+                self._bankPickQueued = false;
+                self.paymentMethod = 'bank_transfer';
+                self.fieldErrors = self.allFieldErrors();
+                if (self.receiptFile && self.receiptError === ERR.receipt) self.receiptError = '';
+                var first = Object.keys(self.fieldErrors)[0];
+                if (first) self.focusField(first);
+            });
         },
 
         focusField(key) {
@@ -801,7 +943,7 @@ function checkoutPage() {
                 this.deliveryFee = 0;
                 this.selectedLocationName = '';
             }
-            if (this.fieldErrors.delivery_location_id) this.fieldErrors = Object.assign({}, this.fieldErrors, { delivery_location_id: '' });
+            this.syncField('delivery_location_id', true);
         },
 
         get grandTotal() {
@@ -851,9 +993,14 @@ function checkoutPage() {
         processReceipt(file) {
             var name = (file.name || '').toLowerCase();
             // Some mobile browsers leave file.type empty, so also check the extension.
-            var isImage = file.type.indexOf('image/') === 0 || /\.(jpe?g|png)$/.test(name);
+            var isImage = file.type === 'image/jpeg' || file.type === 'image/jpg' || file.type === 'image/pjpeg' || file.type === 'image/png' || /\.(jpe?g|png)$/.test(name);
             var isPdf = file.type === 'application/pdf' || /\.pdf$/.test(name);
 
+            if (!file.size) {
+                this.clearReceipt(true);
+                this.receiptError = ERR.receiptEmpty;
+                return;
+            }
             if (!isImage && !isPdf) {
                 this.clearReceipt(true);
                 this.receiptError = ERR.receiptType;
@@ -896,7 +1043,58 @@ function checkoutPage() {
             this.receiptFile = null;
             this.receiptName = '';
             this.receiptPreview = null;
-            if (!keepError) this.receiptError = '';
+            if (!keepError) this.receiptError = (this.attempted && this.needsReceipt) ? ERR.receipt : '';
+        },
+
+        applyServerErrors(errors) {
+            this.attempted = true;
+            var next = {};
+            var first = '';
+            var extra = [];
+            var self = this;
+            var known = {
+                customer_name: 1,
+                customer_phone: 1,
+                customer_email: 1,
+                delivery_method: 1,
+                delivery_location_id: 1,
+                delivery_address: 1,
+                payment_method: 1
+            };
+            Object.keys(errors).forEach(function (k) {
+                var raw = errors[k];
+                var msg = Array.isArray(raw) ? raw[0] : String(raw || '');
+                if (!msg) return;
+                if (k === 'bank_receipt') {
+                    self.receiptError = msg;
+                    if (!first) first = 'receiptUpload';
+                    return;
+                }
+                if (known[k]) {
+                    next[k] = msg;
+                    if (!first) first = k;
+                    return;
+                }
+                extra.push(msg);
+                if (k === 'notes' && !first) first = 'notes';
+            });
+            this.fieldErrors = next;
+            this.error = extra.join(' ');
+            if (first === 'receiptUpload') {
+                if (this.$refs.receiptUpload) this.$refs.receiptUpload.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            if (first === 'notes') {
+                var notesEl = document.querySelector('[name="notes"]');
+                if (notesEl) {
+                    var notesBox = notesEl.closest('details');
+                    if (notesBox) notesBox.open = true;
+                    notesEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    notesEl.focus();
+                }
+                return;
+            }
+            if (first) this.focusField(first);
         },
 
         async submitOrder(e) {
@@ -904,19 +1102,29 @@ function checkoutPage() {
 
             if (this.submitting) return;
 
-            var allErrs = {};
-            var firstKey = '';
-            for (var i = 1; i <= 3; i++) {
-                var stepErrs = this.collectErrors(i);
-                Object.keys(stepErrs).forEach(function (k) {
-                    allErrs[k] = stepErrs[k];
-                    if (!firstKey) firstKey = k;
-                });
+            this.attempted = true;
+            var allErrs = this.allFieldErrors();
+            var firstKey = Object.keys(allErrs)[0] || '';
+            if (this.needsReceipt && !this.receiptFile) {
+                if (!this.receiptError || this.receiptError === ERR.receipt) this.receiptError = ERR.receipt;
+            } else if (this.receiptError === ERR.receipt) {
+                this.receiptError = '';
             }
             if (firstKey) {
                 this.fieldErrors = allErrs;
                 this.error = '';
                 this.focusField(firstKey);
+                return;
+            }
+            this.fieldErrors = {};
+
+            var notesEl = e.target.querySelector('[name="notes"]');
+            if (notesEl && notesEl.value.length > 1000) {
+                this.error = ERR.notes;
+                var notesBox = notesEl.closest('details');
+                if (notesBox) notesBox.open = true;
+                notesEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                notesEl.focus();
                 return;
             }
 
@@ -928,6 +1136,7 @@ function checkoutPage() {
                 showToast(ERR.receipt, 'error');
                 return;
             }
+            this.receiptError = '';
 
             this.submitting = true;
             this.error = '';
@@ -956,6 +1165,9 @@ function checkoutPage() {
                 if (res.ok && data.success) {
                     this.showSuccess = true;
                     setTimeout(() => { window.location.href = '{{ route('order.confirm', '__ID__') }}'.replace('__ID__', data.order_id); }, 2500);
+                } else if (data.errors && typeof data.errors === 'object' && Object.keys(data.errors).length) {
+                    this.submitting = false;
+                    this.applyServerErrors(data.errors);
                 } else {
                     this.submitting = false;
                     this.error = data.message || '{{ __('messages.order_error') }}';

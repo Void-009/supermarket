@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\AnnouncementBanner;
 use App\Models\CartItem;
 use App\Models\Category;
 use App\Models\PaymentSettings;
@@ -104,6 +105,14 @@ class AppServiceProvider extends ServiceProvider
                 $view->with('cartCount', $cartCount);
             } catch (\Throwable $e) {
                 $view->with('cartCount', 0);
+            }
+
+            try {
+                $view->with('announcementBanners', AnnouncementBanner::playing()->get()
+                    ->map(fn (AnnouncementBanner $banner) => $banner->toPublicArray())
+                    ->values());
+            } catch (\Throwable $e) {
+                $view->with('announcementBanners', collect());
             }
 
             try {

@@ -434,7 +434,12 @@ function shopLiveSearch() {
 {{-- ============================================ --}}
 <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 lg:pb-24">
     @if($items->count())
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-6 mt-6">
+        @if(auth()->user()?->canShareItemsOnWhatsapp())
+        <div class="flex justify-end -mb-2">
+            <button type="button" class="text-xs font-semibold text-emerald-700 hover:text-emerald-800" onclick="window.togglePageShare(this)">{{ __('messages.select_these') }}</button>
+        </div>
+        @endif
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-6 mt-6" data-share-scope="shop">
             @foreach($items as $item)
                 @include('components.product-card', ['item' => $item])
             @endforeach

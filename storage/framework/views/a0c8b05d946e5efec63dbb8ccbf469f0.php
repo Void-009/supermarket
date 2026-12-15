@@ -80,7 +80,25 @@
         .hide-scrollbar::-webkit-scrollbar { display: none; }
         .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        .table-responsive table { min-width: 700px; }
+        .table-responsive table { width: 100%; }
+        @media (max-width: 1023px) {
+            .phone-drawer { width: 4.25rem !important; overflow: visible; }
+            .phone-drawer .drawer-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+            .phone-drawer .drawer-item { justify-content: center; gap: 0; padding-left: 0.35rem; padding-right: 0.35rem; }
+            .phone-drawer .drawer-label,
+            .phone-drawer .drawer-hide {
+                position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+                overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+            }
+            .drawer-tip {
+                position: fixed; z-index: 1000; transform: translateY(-50%);
+                padding: 0.35rem 0.7rem; border-radius: 0.65rem;
+                background: #0f172a; color: #fff; font-size: 0.8125rem; font-weight: 600;
+                line-height: 1.2; white-space: nowrap; pointer-events: none;
+                box-shadow: 0 8px 24px rgba(15, 23, 42, 0.35); border: 1px solid rgba(255,255,255,0.1);
+            }
+            .drawer-tip[hidden] { display: none !important; }
+        }
     </style>
 </head>
 <body class="bg-slate-100 text-gray-900 antialiased min-h-screen" x-data="{ sidebarOpen: false }">
@@ -117,6 +135,12 @@
                 </a>
                 <a href="<?php echo e(route('admin.slideshow-images.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.slideshow-images.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
                     <i data-lucide="images" class="w-5 h-5"></i> Shop Slideshow
+                </a>
+                <a href="<?php echo e(route('admin.hero-collection.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.hero-collection.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                    <i data-lucide="sparkles" class="w-5 h-5"></i> Hero collection
+                </a>
+                <a href="<?php echo e(route('admin.announcement-banners.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.announcement-banners.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                    <i data-lucide="megaphone" class="w-5 h-5"></i> Advert banner
                 </a>
                 <?php endif; ?>
                 <?php if(Auth::user()->hasPermission('process_orders')): ?>
@@ -189,103 +213,110 @@
         
         <div x-show="sidebarOpen" x-cloak x-transition:enter="transition ease-out duration-300" x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0" class="fixed inset-0 z-[100] lg:hidden" style="display:none;">
             <div class="absolute inset-0 bg-black/50" @click="sidebarOpen = false"></div>
-            <div class="absolute inset-y-0 left-0 w-72 bg-slate-900 shadow-2xl overflow-y-auto" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full">
-                <div class="flex items-center justify-between px-6 h-20 border-b border-white/10">
-                    <div class="flex items-center gap-2 px-4 py-2 bg-white/5 rounded-xl">
-                        <img src="<?php echo e(asset('storage/logo/mdelight logo.jpg')); ?>" alt="Logo" class="w-8 h-8 rounded-lg object-cover border border-emerald-400">
-                        <span class="text-lg font-extrabold text-white" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
-                    </div>
-                    <button @click="sidebarOpen = false" class="p-2 text-gray-400 hover:text-white">
+            <div class="phone-drawer absolute inset-y-0 left-0 w-72 bg-slate-900 shadow-2xl flex flex-col" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full">
+                <div class="flex flex-col items-center gap-1 py-2 border-b border-white/10">
+                    <a href="<?php echo e(route('admin.dashboard')); ?>" class="drawer-item flex items-center justify-center p-1">
+                        <img src="<?php echo e(asset('storage/logo/mdelight logo.jpg')); ?>" alt="" class="w-8 h-8 rounded-lg object-cover border border-emerald-400">
+                        <span class="drawer-label">M-DELIGHT</span>
+                    </a>
+                    <button type="button" @click="sidebarOpen = false" class="drawer-item flex items-center justify-center p-2 text-gray-400 hover:text-white">
                         <i data-lucide="x" class="w-5 h-5"></i>
+                        <span class="drawer-label">Close</span>
                     </button>
                 </div>
-                <nav class="px-4 py-6 space-y-1 overflow-y-auto hide-scrollbar">
-                    <a href="<?php echo e(route('admin.dashboard')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.dashboard') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="layout-dashboard" class="w-5 h-5"></i> Dashboard
+                <nav class="drawer-scroll px-1.5 py-2 space-y-1 hide-scrollbar">
+                    <a href="<?php echo e(route('admin.dashboard')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.dashboard') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="layout-dashboard" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Dashboard</span>
                     </a>
                     <?php if(Auth::user()->hasPermission('modify_items')): ?>
-                    <a href="<?php echo e(route('admin.items.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.items.*') && !request()->routeIs('admin.items.reviews*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="package" class="w-5 h-5"></i> Items
+                    <a href="<?php echo e(route('admin.items.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.items.*') && !request()->routeIs('admin.items.reviews*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="package" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Items</span>
                     </a>
-                    <a href="<?php echo e(route('admin.items.reviews')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.items.reviews*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="clipboard-check" class="w-5 h-5"></i> Item Reviews
+                    <a href="<?php echo e(route('admin.items.reviews')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.items.reviews*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="clipboard-check" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Item Reviews</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('manage_categories')): ?>
-                    <a href="<?php echo e(route('admin.categories.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.categories.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="grid-3x3" class="w-5 h-5"></i> Categories
+                    <a href="<?php echo e(route('admin.categories.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.categories.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="grid-3x3" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Categories</span>
                     </a>
-                    <a href="<?php echo e(route('admin.slideshow-images.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.slideshow-images.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="images" class="w-5 h-5"></i> Shop Slideshow
+                    <a href="<?php echo e(route('admin.slideshow-images.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.slideshow-images.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="images" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Shop Slideshow</span>
+                    </a>
+                    <a href="<?php echo e(route('admin.hero-collection.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.hero-collection.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="sparkles" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Hero collection</span>
+                    </a>
+                    <a href="<?php echo e(route('admin.announcement-banners.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.announcement-banners.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="megaphone" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Advert banner</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('process_orders')): ?>
-                    <a href="<?php echo e(route('admin.orders.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.orders.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="receipt" class="w-5 h-5"></i> Orders
+                    <a href="<?php echo e(route('admin.orders.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.orders.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="receipt" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Orders</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('view_revenue')): ?>
-                    <a href="<?php echo e(route('admin.revenue.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.revenue.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="banknote" class="w-5 h-5"></i> Revenue
+                    <a href="<?php echo e(route('admin.revenue.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.revenue.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="banknote" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Revenue</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('manage_delivery_locations')): ?>
-                    <a href="<?php echo e(route('admin.delivery-locations.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.delivery-locations.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="map-pin" class="w-5 h-5"></i> Delivery Locations
+                    <a href="<?php echo e(route('admin.delivery-locations.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.delivery-locations.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="map-pin" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Delivery Locations</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('manage_payment_settings')): ?>
-                    <a href="<?php echo e(route('admin.payment-settings.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.payment-settings.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="settings" class="w-5 h-5"></i> Payment Settings
+                    <a href="<?php echo e(route('admin.payment-settings.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.payment-settings.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="settings" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Payment Settings</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('manage_bank_accounts')): ?>
-                    <a href="<?php echo e(route('admin.bank-accounts.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.bank-accounts.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="landmark" class="w-5 h-5"></i> Bank Accounts
+                    <a href="<?php echo e(route('admin.bank-accounts.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.bank-accounts.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="landmark" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Bank Accounts</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('manage_complaints')): ?>
-                    <a href="<?php echo e(route('admin.complaints.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.complaints.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="message-circle" class="w-5 h-5"></i> Complaints
+                    <a href="<?php echo e(route('admin.complaints.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.complaints.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="message-circle" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Complaints</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('view_sync')): ?>
-                    <a href="<?php echo e(route('admin.sync.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.sync.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="refresh-cw" class="w-5 h-5"></i> Sync
+                    <a href="<?php echo e(route('admin.sync.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.sync.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="refresh-cw" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Sync</span>
                     </a>
-                    <a href="<?php echo e(route('admin.pos-sync.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.pos-sync.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="radio" class="w-5 h-5"></i> POS Sync
+                    <a href="<?php echo e(route('admin.pos-sync.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.pos-sync.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="radio" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">POS Sync</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('manage_discounts')): ?>
-                    <a href="<?php echo e(route('admin.discount-campaigns.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.discount-campaigns.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="tag" class="w-5 h-5"></i> Discount Campaigns
+                    <a href="<?php echo e(route('admin.discount-campaigns.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.discount-campaigns.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="tag" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Discount Campaigns</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('manage_chat')): ?>
-                    <a href="<?php echo e(route('admin.chat.quick-responses')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.chat.quick-responses*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="zap" class="w-5 h-5"></i> Quick Responses
+                    <a href="<?php echo e(route('admin.chat.quick-responses')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.chat.quick-responses*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="zap" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Quick Responses</span>
                     </a>
                     <?php endif; ?>
                     <?php if(Auth::user()->hasPermission('manage_users')): ?>
-                    <a href="<?php echo e(route('admin.users.index')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.users.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="users" class="w-5 h-5"></i> Users
+                    <a href="<?php echo e(route('admin.users.index')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.users.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="users" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Users</span>
                     </a>
                     <?php endif; ?>
-                    <a href="<?php echo e(route('admin.profile')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.profile') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
-                        <i data-lucide="user-circle" class="w-5 h-5"></i> Profile
+                    <a href="<?php echo e(route('admin.profile')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors <?php echo e(request()->routeIs('admin.profile') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white'); ?>">
+                        <i data-lucide="user-circle" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Profile</span>
                     </a>
                 </nav>
-                <div class="px-4 py-4 border-t border-white/10">
-                    <a href="<?php echo e(route('home')); ?>" class="flex items-center gap-3 px-4 py-3 text-sm font-medium text-gray-400 hover:bg-white/10 hover:text-white rounded-xl transition-colors bg-white/5">
-                        <i data-lucide="external-link" class="w-5 h-5"></i> View Store
+                <div class="px-1.5 py-2 border-t border-white/10">
+                    <a href="<?php echo e(route('home')); ?>" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-gray-400 hover:bg-white/10 hover:text-white rounded-xl transition-colors">
+                        <i data-lucide="external-link" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">View Store</span>
                     </a>
                 </div>
             </div>
         </div>
 
         
-        <div class="flex-1 w-full lg:ml-64 flex flex-col min-h-screen">
+        <div class="flex-1 w-full min-w-0 lg:ml-64 flex flex-col min-h-screen">
 
             
             <header class="sticky top-0 z-30 bg-white border-b border-gray-200 shadow-sm">
@@ -368,16 +399,20 @@
                                                 </template>
                                                 <div class="flex-1 min-w-0">
                                                     <div class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></div>
-                                                    <div class="text-xs text-gray-500">₦<span x-text="Number(item.selling_price).toLocaleString(undefined, {minimumFractionDigits:2})"></span></div>
+                                                    <div class="text-xs truncate">
+                                                        <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
+                                                        <span class="text-gray-300"> · </span>
+                                                        <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
+                                                    </div>
                                                 </div>
-                                                <template x-if="item.stock_status === 'in_stock' || item.quantity > 0">
-                                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex-shrink-0">In Stock</span>
+                                                <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
+                                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex-shrink-0">Low</span>
                                                 </template>
-                                                <template x-if="item.stock_status === 'out_of_stock' || (item.quantity <= 0 && item.stock_status !== 'low_stock')">
+                                                <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
                                                     <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 flex-shrink-0">Out</span>
                                                 </template>
-                                                <template x-if="item.stock_status === 'low_stock'">
-                                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 flex-shrink-0">Low</span>
+                                                <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
+                                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex-shrink-0">In Stock</span>
                                                 </template>
                                             </button>
                                         </template>
@@ -420,18 +455,42 @@
                             </div>
                         </div>
                         
-                        <div x-data="pushNotifyBtn()" x-init="init()" class="flex items-center">
-                            <button type="button" @click="togglePushNotifications()"
-                                :title="subscribed ? 'Notifications on — click to turn off' : 'Turn on new order notifications'"
-                                :aria-label="subscribed ? 'Notifications on' : 'Turn on new order notifications'"
-                                class="relative p-2 rounded-lg transition-colors"
-                                :class="subscribed ? 'text-emerald-600 hover:bg-emerald-50' : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'">
+                        <div x-data="adminNotifications()" x-init="init()" class="relative flex items-center">
+                            <button type="button" @click="toggle()"
+                                :aria-expanded="open"
+                                aria-label="Notifications"
+                                class="relative p-2 rounded-lg transition-colors text-gray-500 hover:bg-gray-100 hover:text-gray-700">
                                 <i data-lucide="bell" class="w-5 h-5"></i>
-                                <span x-show="subscribed" x-cloak
-                                    class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white"></span>
-                                <span x-show="checking" x-cloak
-                                    class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-gray-300 ring-2 ring-white"></span>
+                                <span x-show="count > 0" x-cloak
+                                    class="absolute -top-0.5 -right-0.5 min-w-[1.1rem] h-[1.1rem] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-white"
+                                    x-text="count > 9 ? '9+' : count"></span>
                             </button>
+                            <div x-show="open" x-cloak @click.outside="open = false"
+                                class="absolute right-0 top-full mt-2 w-[min(22rem,calc(100vw-2rem))] bg-white border border-gray-200 rounded-xl shadow-xl z-40 overflow-hidden">
+                                <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+                                    <p class="text-sm font-semibold text-gray-900">Notifications</p>
+                                    <p class="text-xs text-gray-400" x-show="count > 0" x-text="count + ' open'"></p>
+                                </div>
+                                <div class="max-h-80 overflow-y-auto">
+                                    <template x-if="!items.length">
+                                        <p class="px-4 py-6 text-sm text-gray-500">You're caught up. New orders, payments to verify, delivery fees, complaints, and customer messages show up here.</p>
+                                    </template>
+                                    <template x-for="item in items" :key="item.type + '-' + (item.chat_id || item.url)">
+                                        <button type="button" @click="openItem(item)"
+                                            class="w-full text-left px-4 py-3 border-b border-gray-50 hover:bg-gray-50 transition-colors">
+                                            <p class="text-sm font-medium text-gray-900" x-text="item.title"></p>
+                                            <p class="text-xs text-gray-500 mt-0.5 line-clamp-2" x-text="item.body"></p>
+                                            <p class="text-[11px] text-gray-400 mt-1" x-text="item.time"></p>
+                                        </button>
+                                    </template>
+                                </div>
+                                <div x-data="pushNotifyBtn()" x-init="init()" class="border-t border-gray-100">
+                                    <button type="button" @click="togglePushNotifications()"
+                                        class="w-full text-left px-4 py-2.5 text-xs font-medium transition-colors"
+                                        :class="subscribed ? 'text-emerald-700 hover:bg-emerald-50' : 'text-gray-600 hover:bg-gray-50'"
+                                        x-text="subscribed ? 'Phone alerts are on — click to turn off' : 'Turn on phone alerts so this device sounds when you are away'"></button>
+                                </div>
+                            </div>
                         </div>
                         <div class="hidden sm:flex items-center gap-2.5 text-sm text-gray-500">
                         <a href="<?php echo e(route('admin.profile')); ?>" class="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
@@ -459,6 +518,14 @@
 
             
             <main class="flex-1 w-full p-4 sm:p-6 lg:p-8">
+                <div x-data="pushNotifyBtn()" x-init="init()" x-show="!checking && !subscribed" x-cloak
+                    class="mb-4 flex flex-col sm:flex-row sm:items-center gap-3 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+                    <p class="text-sm text-amber-900 flex-1">Turn on phone alerts. This device will sound when a new order arrives, even if the browser is closed.</p>
+                    <button type="button" @click="togglePushNotifications()"
+                        class="shrink-0 inline-flex items-center px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg transition-colors">
+                        Turn on alerts
+                    </button>
+                </div>
                 <?php if(session('success')): ?>
                     <?php if (isset($component)) { $__componentOriginal5194778a3a7b899dcee5619d0610f5cf = $component; } ?>
 <?php if (isset($attributes)) { $__attributesOriginal5194778a3a7b899dcee5619d0610f5cf = $attributes; } ?>
@@ -515,6 +582,42 @@
                 lucide.createIcons();
             }
         });
+
+        function adminNotifications() {
+            return {
+                open: false,
+                items: [],
+                count: 0,
+                init() {
+                    this.load();
+                    this._timer = setInterval(() => this.load(), 20000);
+                },
+                toggle() {
+                    this.open = !this.open;
+                    if (this.open) this.load();
+                },
+                load() {
+                    fetch('<?php echo e(route('admin.notifications')); ?>', {
+                        headers: { 'Accept': 'application/json' },
+                        cache: 'no-store',
+                    }).then((res) => res.ok ? res.json() : null).then((data) => {
+                        if (!data) return;
+                        this.items = data.items || [];
+                        this.count = Number(data.count || 0);
+                    }).catch(() => {});
+                },
+                openItem(item) {
+                    this.open = false;
+                    if (item.type === 'chat' && item.chat_id) {
+                        window.dispatchEvent(new CustomEvent('open-admin-chat', {
+                            detail: { id: item.chat_id, name: item.title },
+                        }));
+                        return;
+                    }
+                    if (item.url) window.location.href = item.url;
+                },
+            };
+        }
 
         function adminLiveSearch(context, searchUrl, placeholder, initialQuery) {
             return {
@@ -625,8 +728,10 @@
                         scanText = (typeof scanText === 'string') ? scanText.trim() : '';
                         if (scanText) {
                             this.query = scanText;
+                            if (this.$refs.searchInput) this.$refs.searchInput.value = scanText;
                             this.scannerActive = false;
-                            this.handleEnter();
+                            this.open = true;
+                            this.search();
                         } else {
                             this.scannerActive = false;
                         }
@@ -680,6 +785,10 @@
     <?php echo $__env->yieldPushContent('scripts'); ?>
     <div id="toast-container" class="fixed top-6 right-4 left-4 sm:left-auto sm:right-6 z-[9999] flex flex-col gap-3 pointer-events-none"></div>
 
+    <?php if(auth()->user()?->canShareItemsOnWhatsapp()): ?>
+        <?php echo $__env->make('components.item-whatsapp-share', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?>
+    <?php endif; ?>
+
     
     <?php if (app(\Illuminate\Contracts\Auth\Access\Gate::class)->check('manage_chat')): ?>
         <?php if (isset($component)) { $__componentOriginal906b43c916fbecd8d40d5cedadd6a5ab = $component; } ?>
@@ -703,6 +812,50 @@
 <?php unset($__componentOriginal906b43c916fbecd8d40d5cedadd6a5ab); ?>
 <?php endif; ?>
     <?php endif; ?>
+    <div id="drawer-tip" class="drawer-tip" hidden></div>
+    <script>
+        (function () {
+            var tip = document.getElementById('drawer-tip');
+            if (!tip) return;
+            function itemFrom(e) {
+                return e.target && e.target.closest ? e.target.closest('.drawer-item') : null;
+            }
+            function show(item) {
+                var label = item.querySelector('.drawer-label');
+                var text = (label ? label.textContent : '').replace(/\s+/g, ' ').trim();
+                if (!text) { tip.hidden = true; return; }
+                var r = item.getBoundingClientRect();
+                if (r.width < 2) { tip.hidden = true; return; }
+                tip.textContent = text;
+                tip.hidden = false;
+                tip.style.top = (r.top + r.height / 2) + 'px';
+                tip.style.left = (r.right + 10) + 'px';
+            }
+            function hide() { tip.hidden = true; }
+            document.addEventListener('pointerover', function (e) {
+                var item = itemFrom(e);
+                if (item) show(item);
+            });
+            document.addEventListener('pointerout', function (e) {
+                var item = itemFrom(e);
+                if (!item) return;
+                if (e.relatedTarget && item.contains(e.relatedTarget)) return;
+                hide();
+            });
+            document.addEventListener('pointerdown', function (e) {
+                var item = itemFrom(e);
+                if (item) show(item);
+            });
+            document.addEventListener('pointerup', function (e) {
+                if (e.pointerType === 'touch') hide();
+            });
+            document.addEventListener('pointercancel', hide);
+            document.addEventListener('click', function (e) {
+                var item = itemFrom(e);
+                if (item && item.tagName === 'BUTTON') hide();
+            });
+        })();
+    </script>
 </body>
 </html>
 <?php /**PATH C:\Users\Smk\Desktop\supermarket\resources\views/layouts/admin.blade.php ENDPATH**/ ?>

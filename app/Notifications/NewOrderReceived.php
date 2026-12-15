@@ -3,19 +3,18 @@
 namespace App\Notifications;
 
 use App\Models\Order;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
 
 /**
- * Browser push telling admin-panel staff that a new order has arrived.
+ * Device push telling admin-panel staff that a new order has arrived.
+ * Sent immediately (not queued) so the phone still rings when no worker
+ * is draining the push-notifications queue.
  *
  * Recipients are resolved by the caller (User::orderAlertRecipients) so this
  * class stays a plain payload builder, matching OrderStatusUpdated.
  */
-class NewOrderReceived extends Notification implements ShouldQueue
+class NewOrderReceived extends Notification
 {
-    use Queueable;
 
     public function __construct(
         public Order $order
@@ -58,13 +57,4 @@ class NewOrderReceived extends Notification implements ShouldQueue
         ];
     }
 
-    /**
-     * @return array<string, string>
-     */
-    public function viaQueues(): array
-    {
-        return [
-            PushChannel::class => 'push-notifications',
-        ];
-    }
 }

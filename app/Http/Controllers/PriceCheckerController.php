@@ -88,6 +88,7 @@ class PriceCheckerController extends Controller
         // 4. Try name / display name partial match
         if ($items->isEmpty()) {
             $nameItems = Item::visible()
+                ->orderImagesFirst()
                 ->where(function ($q) use ($query) {
                     $q->where('name', 'like', '%' . $query . '%')
                       ->orWhere('display_name', 'like', '%' . $query . '%');
@@ -104,6 +105,7 @@ class PriceCheckerController extends Controller
         // 5. Try category name match
         if ($items->isEmpty()) {
             $categoryItems = Item::visible()
+                ->orderImagesFirst()
                 ->whereHas('category', function ($q) use ($query) {
                     $q->where('name', 'like', '%' . $query . '%');
                 })
@@ -119,6 +121,7 @@ class PriceCheckerController extends Controller
         // 6. Fallback to general search
         if ($items->isEmpty()) {
             $fallback = Item::visible()
+                ->orderImagesFirst()
                 ->where(function ($q) use ($query) {
                     $q->where('name', 'like', '%' . $query . '%')
                       ->orWhere('display_name', 'like', '%' . $query . '%')
@@ -188,6 +191,7 @@ class PriceCheckerController extends Controller
     {
         return Item::visible()
             ->whereIn('id', $ids)
+            ->orderImagesFirst()
             ->with('category')
             ->limit($limit)
             ->get();
