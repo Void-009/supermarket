@@ -130,6 +130,8 @@ class AdminNotificationsTest extends TestCase
 
         $this->assertStringContainsString('x-data="adminNotifications()"', $html);
         $this->assertStringContainsString('x-data="pushNotifyBtn()"', $html);
+        $this->assertStringContainsString('fixed left-3 right-3 top-16', $html);
+        $this->assertStringContainsString('playTone', $html);
         $this->assertStringContainsString(route('admin.notifications'), $html);
     }
 }

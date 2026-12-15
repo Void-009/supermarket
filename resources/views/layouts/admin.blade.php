@@ -469,10 +469,10 @@
                                     x-text="count > 9 ? '9+' : count"></span>
                             </button>
                             <div x-show="open" x-cloak @click.outside="open = false"
-                                class="absolute right-0 top-full mt-2 w-[min(22rem,calc(100vw-2rem))] bg-white border border-gray-200 rounded-xl shadow-xl z-40 overflow-hidden">
-                                <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
+                                class="fixed left-3 right-3 top-16 z-50 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white border border-gray-200 rounded-xl shadow-xl overflow-hidden">
+                                <div class="px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-3">
                                     <p class="text-sm font-semibold text-gray-900">Notifications</p>
-                                    <p class="text-xs text-gray-400" x-show="count > 0" x-text="count + ' open'"></p>
+                                    <p class="text-xs text-gray-400 shrink-0" x-show="count > 0" x-text="count + ' open'"></p>
                                 </div>
                                 <div class="max-h-80 overflow-y-auto">
                                     <template x-if="!items.length">
@@ -553,22 +553,85 @@
                 items: [],
                 count: 0,
                 init() {
+                    var self = this;
+                    // A phone will not play a sound until the page has been tapped once.
+                    var prime = function () {
+                        self.toneContext();
+                        document.removeEventListener('pointerdown', prime);
+                    };
+                    document.addEventListener('pointerdown', prime);
                     this.load();
-                    this._timer = setInterval(() => this.load(), 20000);
+                    this._timer = setInterval(function () { self.load(); }, 20000);
+                },
+                toneContext() {
+                    var Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (!Ctx) return null;
+                    if (!window._adminAlertAudio) window._adminAlertAudio = new Ctx();
+                    if (window._adminAlertAudio.state === 'suspended') {
+                        window._adminAlertAudio.resume();
+                    }
+                    return window._adminAlertAudio;
+                },
+                playTone() {
+                    try {
+                        var ctx = this.toneContext();
+                        if (!ctx) return;
+                        var start = ctx.currentTime;
+                        [880, 1175].forEach(function (freq, index) {
+                            var osc = ctx.createOscillator();
+                            var gain = ctx.createGain();
+                            osc.type = 'sine';
+                            osc.frequency.value = freq;
+                            gain.gain.setValueAtTime(0.0001, start);
+                            gain.gain.exponentialRampToValueAtTime(0.06, start + 0.02 + index * 0.16);
+                            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.18 + index * 0.16);
+                            osc.connect(gain);
+                            gain.connect(ctx.destination);
+                            osc.start(start + index * 0.16);
+                            osc.stop(start + 0.2 + index * 0.16);
+                        });
+                    } catch (e) {}
+                },
+                announce(item) {
+                    this.playTone();
+                    if (typeof showToast === 'function') {
+                        showToast(item.title || 'New notification', 'info');
+                    }
+                    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                        try {
+                            new Notification(item.title || 'M-DELIGHT', {
+                                body: item.body || '',
+                                tag: 'admin-bell-' + Date.now(),
+                                silent: false,
+                            });
+                        } catch (e) {}
+                    }
                 },
                 toggle() {
                     this.open = !this.open;
                     if (this.open) this.load();
                 },
                 load() {
+                    var self = this;
                     fetch('{{ route('admin.notifications') }}', {
                         headers: { 'Accept': 'application/json' },
                         cache: 'no-store',
-                    }).then((res) => res.ok ? res.json() : null).then((data) => {
+                    }).then(function (res) { return res.ok ? res.json() : null; }).then(function (data) {
                         if (!data) return;
-                        this.items = data.items || [];
-                        this.count = Number(data.count || 0);
-                    }).catch(() => {});
+                        var next = data.items || [];
+                        var keys = next.map(function (item) {
+                            return item.type + '|' + (item.chat_id || item.url || '') + '|' + (item.at || '');
+                        });
+                        if (self._seen) {
+                            var fresh = next.filter(function (item, index) {
+                                return self._seen.indexOf(keys[index]) === -1;
+                            });
+                            if (fresh.length) self.announce(fresh[0]);
+                        }
+                        self._seen = keys;
+                        self.items = next;
+                        self.count = Number(data.count || 0);
+                    }).catch(function () {});
                 },
                 openItem(item) {
                     this.open = false;

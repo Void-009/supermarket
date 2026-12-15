@@ -70,6 +70,7 @@ class WhatsappItemShareTest extends TestCase
             ->get(route('admin.items.index', ['search' => 'Share Rice']))
             ->assertOk()
             ->assertSee('WhatsApp chat', false)
+            ->assertSee('captionShareImage', false)
             ->assertSee('Long grain for the week.', false)
             ->assertSee('₦1,250.00', false);
     }

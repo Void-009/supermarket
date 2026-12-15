@@ -38,6 +38,92 @@
         }).join('\n\n');
     };
 
+    function wrapShareLine(ctx, text, maxWidth) {
+        var words = String(text || '').split(/\s+/).filter(Boolean);
+        var lines = [];
+        var current = '';
+        words.forEach(function (word) {
+            var next = current ? current + ' ' + word : word;
+            if (ctx.measureText(next).width <= maxWidth) {
+                current = next;
+                return;
+            }
+            if (current) lines.push(current);
+            current = word;
+        });
+        if (current) lines.push(current);
+        return lines;
+    }
+
+    /**
+     * WhatsApp stamps one caption onto every photo in a multi-image share.
+     * Draw this item's own name, price, and description under its photo so
+     * the other selected items never appear on it.
+     */
+    window.captionShareImage = function (item, blob) {
+        return new Promise(function (resolve) {
+            var url = URL.createObjectURL(blob);
+            var img = new Image();
+            img.onload = function () {
+                var maxEdge = 1280;
+                var scale = Math.min(1, maxEdge / Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height, 1));
+                var w = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+                var h = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+                var nameSize = Math.max(22, Math.round(w / 22));
+                var bodySize = Math.max(18, Math.round(nameSize * 0.72));
+                var pad = Math.round(nameSize * 0.7);
+                var maxWidth = w - pad * 2;
+                var canvas = document.createElement('canvas');
+                var ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    URL.revokeObjectURL(url);
+                    resolve(null);
+                    return;
+                }
+                ctx.font = '700 ' + nameSize + 'px sans-serif';
+                var nameLines = wrapShareLine(ctx, item.name, maxWidth).slice(0, 2);
+                ctx.font = '700 ' + bodySize + 'px sans-serif';
+                var priceLines = wrapShareLine(ctx, item.price, maxWidth).slice(0, 1);
+                ctx.font = '400 ' + bodySize + 'px sans-serif';
+                var detailLines = [];
+                if (item.description) detailLines = detailLines.concat(wrapShareLine(ctx, item.description, maxWidth));
+                if (item.url) detailLines = detailLines.concat(wrapShareLine(ctx, item.url, maxWidth));
+                detailLines = detailLines.slice(0, 3);
+                var rows = []
+                    .concat(nameLines.map(function (text) { return { text: text, font: '700 ' + nameSize + 'px sans-serif', color: '#ffffff', gap: Math.round(nameSize * 1.25) }; }))
+                    .concat(priceLines.map(function (text) { return { text: text, font: '700 ' + bodySize + 'px sans-serif', color: '#6ee7b7', gap: Math.round(bodySize * 1.35) }; }))
+                    .concat(detailLines.map(function (text) { return { text: text, font: '400 ' + bodySize + 'px sans-serif', color: '#e2e8f0', gap: Math.round(bodySize * 1.3) }; }));
+                var band = pad;
+                rows.forEach(function (row) { band += row.gap; });
+                band += pad;
+                canvas.width = w;
+                canvas.height = h + band;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(img, 0, 0, w, h);
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(0, h, w, band);
+                var y = h + pad;
+                rows.forEach(function (row) {
+                    ctx.font = row.font;
+                    ctx.fillStyle = row.color;
+                    ctx.textBaseline = 'top';
+                    ctx.fillText(row.text, pad, y);
+                    y += row.gap;
+                });
+                canvas.toBlob(function (out) {
+                    URL.revokeObjectURL(url);
+                    resolve(out || null);
+                }, 'image/jpeg', 0.9);
+            };
+            img.onerror = function () {
+                URL.revokeObjectURL(url);
+                resolve(null);
+            };
+            img.src = url;
+        });
+    };
+
     window.shareItemsToWhatsApp = async function (items, mode) {
         items = (items || []).filter(function (item) { return item && item.name; });
         if (!items.length) return;
@@ -49,6 +135,7 @@
         }
 
         if (mode === 'status' && navigator.share) {
+            var several = items.length > 1;
             var files = [];
             for (var i = 0; i < items.length && files.length < 10; i++) {
                 if (!items[i].image) continue;
@@ -57,11 +144,19 @@
                     if (!response.ok) continue;
                     var blob = await response.blob();
                     if (!blob.type || blob.type.indexOf('image/') !== 0) continue;
-                    var ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
-                    files.push(new File([blob], 'item-' + (files.length + 1) + '.' + ext, { type: blob.type }));
+                    if (several) {
+                        var stamped = await window.captionShareImage(items[i], blob);
+                        if (!stamped) continue;
+                        blob = stamped;
+                    }
+                    var ext = several ? 'jpg' : (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
+                    files.push(new File([blob], 'item-' + (files.length + 1) + '.' + ext, { type: blob.type || 'image/jpeg' }));
                 } catch (e) {}
             }
-            var payload = { title: 'M-DELIGHT', text: text };
+            // WhatsApp copies one caption onto every photo. Once each photo
+            // carries its own details, leave that shared caption off.
+            var payload = { title: 'M-DELIGHT' };
+            if (!several || !files.length) payload.text = text;
             if (files.length && navigator.canShare && navigator.canShare({ files: files })) {
                 payload.files = files;
             }

@@ -228,13 +228,20 @@
 
     
     <div x-data="pwaInstall()" x-init="init()" x-show="show" x-cloak
-        class="checkout-hide-phone bg-slate-900 text-white">
-        <div class="max-w-7xl mx-auto px-3 py-1.5 flex items-center justify-center gap-2">
+        x-transition:enter="transition ease-out duration-300"
+        x-transition:enter-start="opacity-0 translate-y-4"
+        x-transition:enter-end="opacity-100 translate-y-0"
+        x-transition:leave="transition ease-in duration-200"
+        x-transition:leave-start="opacity-100 translate-y-0"
+        x-transition:leave-end="opacity-0 translate-y-4"
+        class="checkout-hide-phone fixed left-4 bottom-6 z-[55] w-max max-w-[calc(100vw-6.5rem)]"
+        style="z-index: 55; margin-bottom: env(safe-area-inset-bottom, 0px);">
+        <div class="inline-flex items-center gap-2 bg-slate-900 text-white rounded-full shadow-lg pl-2 pr-1.5 py-1">
             <img src="<?php echo e(asset('storage/logo/mdelight logo.jpg')); ?>" alt="" class="rounded-full object-cover shrink-0" style="width: 18px; height: 18px;">
             <span class="text-xs font-medium whitespace-nowrap">Install app</span>
             <button type="button" @click="install()" x-show="!isIOS && !installing" class="text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 rounded-full px-2.5 py-1">Install</button>
             <span x-show="installing" class="text-[11px] text-gray-300">Installing…</span>
-            <span x-show="isIOS" class="text-[11px] text-gray-300">Use Share, then Add to Home Screen</span>
+            <span x-show="isIOS" class="text-[11px] text-gray-300 leading-tight max-w-[11rem]">Use Share, then Add to Home Screen</span>
             <button type="button" @click="dismiss()" class="text-gray-300 hover:text-white shrink-0" aria-label="Not now">
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
             </button>
