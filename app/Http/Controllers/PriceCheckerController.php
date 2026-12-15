@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Item;
 use App\Models\ItemBarcode;
+use App\Services\ScanMatch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,39 +31,27 @@ class PriceCheckerController extends Controller
         $queryLower = mb_strtolower($query);
         $items = collect();
         $exactMatch = false;
+        $quantity = 1;
 
-        // 1. Try exact barcode match (highest priority)
-        $barcode = ItemBarcode::where('barcode_value', $queryLower)
-            ->with('item.category')
-            ->first();
-
-        if ($barcode?->item?->visibleInStore()) {
+        // Camera readings, shelf numbers, and till codes (1070*2) resolve to
+        // one item before a name search. pos_item_id wins over the internal id.
+        $scan = app(ScanMatch::class)->find($query);
+        if ($scan) {
             $exactMatch = true;
-            $mode = 'barcode';
-            $items = collect([$barcode->item]);
-        }
-
-        // 2. Try exact item ID. pos_item_id wins over the internal id, because
-        //    it is the number printed on the shelf label and therefore the one
-        //    the user types. A plain OR would return whichever row MySQL
-        //    happened to return first (e.g. "1070" matching both the id 1070
-        //    and the item labelled 1070).
-        if ($items->isEmpty() && ctype_digit($query)) {
-            $idItem = Item::visible()->where('pos_item_id', $query)->first();
-            if (! $idItem) {
-                $idItem = Item::visible()->where('id', $query)->first();
-            }
-            if ($idItem) {
-                $exactMatch = true;
-                $mode = 'id';
-                $items = collect([$idItem]);
-            }
+            $mode = $scan['mode'];
+            $quantity = $scan['quantity'];
+            $items = collect([$scan['item']]);
         }
 
         // The client asked for an exact barcode / item ID lookup. Stop here
         // rather than falling through to the full-table LIKE scans.
-        if ($items->isEmpty() && ($mode === 'barcode' || $mode === 'id')) {
-            return response()->json(['items' => [], 'exact_match' => false, 'mode' => $mode]);
+        if ($items->isEmpty() && in_array($mode, ['barcode', 'id', 'code'], true)) {
+            return response()->json([
+                'items' => [],
+                'exact_match' => false,
+                'mode' => $mode,
+                'quantity' => 1,
+            ]);
         }
 
         // 3. Partial barcode match. A 1-2 character needle cannot use the index
@@ -158,6 +147,7 @@ class PriceCheckerController extends Controller
             'items' => $formatted,
             'exact_match' => $exactMatch,
             'mode' => $mode,
+            'quantity' => $quantity,
         ]);
     }
 
@@ -168,7 +158,7 @@ class PriceCheckerController extends Controller
      */
     private function resolveMode(?string $by, string $query): string
     {
-        if ($by === 'barcode' || $by === 'id') {
+        if ($by === 'barcode' || $by === 'id' || $by === 'code') {
             return $by;
         }
 

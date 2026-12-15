@@ -1141,6 +1141,15 @@ function checkoutPage() {
             this.submitting = true;
             this.error = '';
 
+            if (window.catalogCache && catalogCache.pendingCount() > 0) {
+                try { await catalogCache.flush(); } catch (err) {}
+                if (catalogCache.pendingCount() > 0) {
+                    this.submitting = false;
+                    this.error = @json(__('messages.catalog_checkout_waiting'));
+                    return;
+                }
+            }
+
             try {
                 const form = e.target;
                 const fd = new FormData(form);

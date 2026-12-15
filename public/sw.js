@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mdelight-v7';
+const CACHE_NAME = 'mdelight-v8';
 
 // Base path derived from where the service worker is served
 const BASE_PATH = self.registration.scope;
@@ -101,6 +101,7 @@ function isExcluded(url, request) {
         path.startsWith('/cart/') ||
         path === '/checkout' ||
         path.startsWith('/checkout/') ||
+        path.startsWith('/storage/') ||
         /\.json$/i.test(path) ||
         (request.headers.get('Accept') || '').indexOf('application/json') !== -1
     );

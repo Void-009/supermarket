@@ -7,6 +7,7 @@ use App\Models\Item;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 
 class CartController extends Controller
 {
@@ -62,9 +63,26 @@ class CartController extends Controller
         $validated = $request->validate([
             'item_id' => 'required|exists:items,id',
             'quantity' => 'required|integer|min:1',
+            'client_add_id' => 'nullable|string|max:64',
         ]);
 
-
+        // The phone retries a saved add with the same id after a dropped
+        // connection. If the first try actually landed, count it once.
+        $clientAddId = trim((string) ($validated['client_add_id'] ?? ''));
+        $dedupeKey = null;
+        if ($clientAddId !== '') {
+            $actor = Auth::check() ? 'u'.Auth::id() : 's'.$this->getSessionId();
+            $dedupeKey = 'cart-add:'.$actor.':'.$clientAddId;
+            if (Cache::has($dedupeKey)) {
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Item added to cart.',
+                    'cart_count' => $this->getCartCount(),
+                    'cart_total' => $this->getCartTotal(),
+                    'duplicate' => true,
+                ]);
+            }
+        }
 
         $item = Item::findOrFail($validated['item_id']);
 
@@ -109,6 +127,10 @@ class CartController extends Controller
                 'item_id' => $validated['item_id'],
                 'quantity' => $validated['quantity'],
             ]);
+        }
+
+        if ($dedupeKey) {
+            Cache::put($dedupeKey, true, now()->addDays(3));
         }
 
         return response()->json([

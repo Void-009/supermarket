@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Item;
-use App\Models\ItemBarcode;
+use App\Services\ScanMatch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,52 +34,30 @@ class SearchController extends Controller
             return response()->json(["items" => [], "mode" => $mode, "total" => 0]);
         }
 
-        // 1. Exact barcode match (highest priority for scanner)
-        $barcodeMatch = ItemBarcode::where("barcode_value", mb_strtolower($query))
-            ->whereHas("item", fn ($q) => $q->visible())
-            ->with("item.category")
-            ->first();
-
-        if ($barcodeMatch && $barcodeMatch->item) {
+        // A camera reading, a shelf number, or a till code (1070*2) resolves
+        // to one item before any name search. pos_item_id is preferred over the
+        // internal id, because 1070 is the number printed on the label.
+        $scan = app(ScanMatch::class)->find($query);
+        if ($scan) {
             return response()->json([
-                "items" => [$this->formatItem($barcodeMatch->item)],
+                "items" => [$this->formatItem($scan["item"])],
                 "exact_match" => true,
-                "mode" => "barcode",
+                "mode" => $scan["mode"],
+                "quantity" => $scan["quantity"],
+                "total" => 1,
             ]);
-        }
-
-        // 2. Exact ID match (numeric query = item ID).
-        //    pos_item_id is checked first on purpose: it is the number printed on
-        //    the shelf label / receipt, so it is what a customer or cashier
-        //    actually types. The auto-increment id is only a fallback, otherwise
-        //    a query like "1070" would return whatever item happens to have that
-        //    internal id instead of the one labelled 1070.
-        if (ctype_digit($query)) {
-            $idMatch = Item::visible()
-                ->with("category")
-                ->where("pos_item_id", $query)
-                ->first();
-
-            if (! $idMatch) {
-                $idMatch = Item::visible()
-                    ->with("category")
-                    ->where("id", $query)
-                    ->first();
-            }
-
-            if ($idMatch) {
-                return response()->json([
-                    "items" => [$this->formatItem($idMatch)],
-                    "exact_match" => true,
-                    "mode" => "id",
-                ]);
-            }
         }
 
         // The client told us this is a barcode or an item ID, so an exact lookup
         // is all it wants. Stop before the LIKE scans.
-        if ($mode === "barcode" || $mode === "id") {
-            return response()->json(["items" => [], "exact_match" => false, "mode" => $mode]);
+        if ($mode === "barcode" || $mode === "id" || $mode === "code") {
+            return response()->json([
+                "items" => [],
+                "exact_match" => false,
+                "mode" => $mode,
+                "quantity" => 1,
+                "total" => 0,
+            ]);
         }
 
         // 3. Search - optimized query with join, selected columns, bounded
@@ -199,7 +177,7 @@ class SearchController extends Controller
      */
     private function resolveMode(?string $by, string $query): string
     {
-        if ($by === "barcode" || $by === "id") {
+        if ($by === "barcode" || $by === "id" || $by === "code") {
             return $by;
         }
 

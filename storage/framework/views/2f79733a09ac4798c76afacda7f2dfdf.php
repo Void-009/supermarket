@@ -135,6 +135,7 @@
     </style>
 </head>
 <body class="bg-gray-50 text-gray-900 antialiased min-h-screen flex flex-col overflow-x-hidden<?php echo e(request()->routeIs('checkout.index') ? ' checkout-fit' : ''); ?>">
+    <div id="local-cart-note" hidden class="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs sm:text-sm text-center px-3 py-2"></div>
 
     <script>
         window.__isLoggedIn = <?php echo e(Auth::check() ? 'true' : 'false'); ?>;
@@ -433,7 +434,7 @@
                     </div>
 
                     
-                    <a href="<?php echo e(route('cart.index')); ?>" class="relative p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors" x-data="{ count: <?php echo e($cartCount ?? 0); ?> }" @cart-updated.window="typeof $event.detail.count === 'number' ? count = $event.detail.count : refreshCartCount()">
+                    <a href="<?php echo e(route('cart.index')); ?>" class="relative p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors" x-data="{ count: <?php echo e($cartCount ?? 0); ?> }" @cart-updated.window="typeof $event.detail.count === 'number' ? count = $event.detail.count : ($event.detail.bump ? count = Number(count) + Number($event.detail.bump) : refreshCartCount())">
                         <i data-lucide="shopping-cart" class="w-5 h-5"></i>
                         <span class="absolute -top-0.5 -right-0.5 bg-emerald-500 text-white text-[10px] font-bold h-5 w-5 flex items-center justify-center rounded-full">
                             <span x-text="count"></span>
@@ -499,7 +500,7 @@
                         <span class="text-gray-600">|</span>
                         <a href="<?php echo e(route('lang.switch', 'ha')); ?>" class="px-1.5 py-1 rounded <?php echo e(app()->getLocale() === 'ha' ? 'text-emerald-400 font-bold' : 'text-gray-400 hover:text-white'); ?> transition-colors">HA</a>
                     </div>
-                    <a href="<?php echo e(route('cart.index')); ?>" class="relative p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors" x-data="{ count: <?php echo e($cartCount ?? 0); ?> }" @cart-updated.window="typeof $event.detail.count === 'number' ? count = $event.detail.count : refreshCartCount()">
+                    <a href="<?php echo e(route('cart.index')); ?>" class="relative p-2 text-gray-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors" x-data="{ count: <?php echo e($cartCount ?? 0); ?> }" @cart-updated.window="typeof $event.detail.count === 'number' ? count = $event.detail.count : ($event.detail.bump ? count = Number(count) + Number($event.detail.bump) : refreshCartCount())">
                         <i data-lucide="shopping-cart" class="w-5 h-5"></i>
                         <span class="absolute -top-0.5 -right-0.5 bg-emerald-500 text-white text-[10px] font-bold h-5 w-5 flex items-center justify-center rounded-full">
                             <span x-text="count"></span>
@@ -899,6 +900,16 @@
 
     
     <script>
+        window.MDELIGHT_CATALOG = {
+            snapshotUrl: <?php echo json_encode(route('api.catalog.snapshot'), 15, 512) ?>,
+            cartAddUrl: <?php echo json_encode(route('cart.add'), 15, 512) ?>,
+            csrfUrl: <?php echo json_encode(route('csrf.token'), 15, 512) ?>,
+            savedMessage: <?php echo json_encode(__('messages.catalog_saved_cart'), 15, 512) ?>,
+            pendingMessage: <?php echo json_encode(__('messages.catalog_pending'), 15, 512) ?>
+        };
+    </script>
+    <script src="<?php echo e(asset('js/catalog-cache.js')); ?>?v=<?php echo e(file_exists(public_path('js/catalog-cache.js')) ? filemtime(public_path('js/catalog-cache.js')) : 1); ?>"></script>
+    <script>
         function openQuickView(el) {
             var data = JSON.parse(el.getAttribute('data-item'));
             window.dispatchEvent(new CustomEvent('open-quick-view', { detail: data }));
@@ -967,6 +978,18 @@
                         this.exactMatch = false;
                         this.loading = false;
                         return;
+                    }
+
+                    if (window.catalogCache && catalogCache.count() > 0) {
+                        var local = catalogCache.search(q, mode, this.category, 80, 'live');
+                        if (local.items.length || catalogCache.isComplete()) {
+                            this.results = local.items;
+                            this.total = local.total;
+                            this.exactMatch = !!local.exact;
+                            this.loading = false;
+                            this.open = true;
+                            return;
+                        }
                     }
 
                     var key = mode + '|' + q + '|' + this.category;
@@ -1039,7 +1062,12 @@
                         const text = await window.scanBarcode({ containerId: containerId });
                         const s = (typeof window.normalizeScanText === 'function' ? window.normalizeScanText(text) : '').trim();
                         if (s) {
-                            this.query = s;
+                            const hit = window.takeScanMatch ? await window.takeScanMatch(s, '<?php echo e(route("api.search")); ?>') : null;
+                            if (hit && hit.item) {
+                                this.selectItem(hit.item);
+                                return;
+                            }
+                            this.query = (hit && hit.parsed && hit.parsed.code) ? hit.parsed.code : s;
                             this.$nextTick(() => this.search());
                         }
                     } catch (e) {
@@ -1290,23 +1318,34 @@
                     this.success = false;
 
                     try {
-                        var response = await postJson('<?php echo e(route("cart.add")); ?>', {
-                            item_id: this.selectedId,
-                            quantity: this.qty,
-                        });
+                        var result = window.catalogCache
+                            ? await catalogCache.add(this.selectedId, this.qty)
+                            : null;
+                        if (!result) {
+                            var response = await postJson('<?php echo e(route("cart.add")); ?>', {
+                                item_id: this.selectedId,
+                                quantity: this.qty,
+                            });
+                            var data = await response.json();
+                            result = {
+                                ok: response.ok && data.success,
+                                message: data.message,
+                                cart_count: data.cart_count
+                            };
+                        }
 
-                        var data = await response.json();
-
-                        if (response.ok && data.success) {
+                        if (result.ok) {
                             this.added = true;
                             this.success = true;
-                            this.message = data.message || 'Added to cart!';
-                            window.dispatchEvent(new CustomEvent('cart-updated', { detail: { count: data.cart_count } }));
+                            this.message = result.message || 'Added to cart!';
+                            if (typeof result.cart_count === 'number') {
+                                window.dispatchEvent(new CustomEvent('cart-updated', { detail: { count: result.cart_count } }));
+                            }
                             var self = this;
                             setTimeout(function () { self.added = false; self.message = ''; }, 2000);
                         } else {
                             this.success = false;
-                            this.message = data.message || 'Something went wrong.';
+                            this.message = result.message || 'Something went wrong.';
                         }
                     } catch (e) {
                         this.success = false;
@@ -1435,25 +1474,36 @@
                     this.message = '';
 
                     try {
-                        var response = await postJson('<?php echo e(route("cart.add")); ?>', {
-                            item_id: this.itemId,
-                            quantity: this.qty,
-                        });
+                        var result = window.catalogCache
+                            ? await catalogCache.add(this.itemId, this.qty)
+                            : null;
+                        if (!result) {
+                            var response = await postJson('<?php echo e(route("cart.add")); ?>', {
+                                item_id: this.itemId,
+                                quantity: this.qty,
+                            });
+                            var data = await response.json();
+                            result = {
+                                ok: response.ok && data.success,
+                                message: data.message,
+                                cart_count: data.cart_count
+                            };
+                        }
 
-                        var data = await response.json();
-
-                        if (response.ok && data.success) {
+                        if (result.ok) {
                             this.added = true;
                             this.success = true;
-                            this.message = data.message || 'Added to cart!';
-                            window.dispatchEvent(new CustomEvent('cart-updated', { detail: { count: data.cart_count } }));
+                            this.message = result.message || 'Added to cart!';
+                            if (typeof result.cart_count === 'number') {
+                                window.dispatchEvent(new CustomEvent('cart-updated', { detail: { count: result.cart_count } }));
+                            }
                             setTimeout(() => {
                                 this.added = false;
                                 this.message = '';
                             }, 2000);
                         } else {
                             this.success = false;
-                            this.message = data.message || 'Something went wrong.';
+                            this.message = result.message || 'Something went wrong.';
                         }
                     } catch (e) {
                         this.success = false;
@@ -1655,7 +1705,7 @@
            class="w-14 h-14 bg-green-500 hover:bg-green-600 rounded-full shadow-lg flex items-center justify-center transition-all hover:scale-110 group no-print relative"
            style="box-shadow: 0 4px 20px rgba(34, 197, 94, 0.4);"
            title="View Cart"
-           x-data="{ count: <?php echo e($cartCount ?? 0); ?> }" @cart-updated.window="typeof $event.detail.count === 'number' ? count = $event.detail.count : refreshCartCount()">
+           x-data="{ count: <?php echo e($cartCount ?? 0); ?> }" @cart-updated.window="typeof $event.detail.count === 'number' ? count = $event.detail.count : ($event.detail.bump ? count = Number(count) + Number($event.detail.bump) : refreshCartCount())">
             <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>
             </svg>

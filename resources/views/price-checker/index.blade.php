@@ -288,6 +288,18 @@
                 this.loading = true;
                 this.searched = true;
 
+                if (window.catalogCache && catalogCache.count() > 0) {
+                    const local = catalogCache.search(q, this.mode, '', 20, 'price');
+                    if (local.items.length || catalogCache.isComplete()) {
+                        this.results = local.items;
+                        this.exactMatch = !!local.exact;
+                        this.loading = false;
+                        this.searched = true;
+                        this.$nextTick(() => { if (window.lucide) lucide.createIcons(); });
+                        return;
+                    }
+                }
+
                 let url = '/api/price-checker/search?q=' + encodeURIComponent(q) + '&limit=20';
                 if (this.mode !== 'text') url += '&by=' + this.mode;
 
@@ -319,13 +331,23 @@
                 if (this.scannerActive) { this.stopScanner(); return; }
                 this.scannerActive = true;
                 try {
-                    const text = await window.scanBarcode({ containerId: 'price-checker-scanner' });
+                    const text = await window.scanBarcode({ containerId: 'price-checker-scanner', lookupUrl: '/api/price-checker/search' });
                     const scanText = window.normalizeScanText ? window.normalizeScanText(text) : '';
                     const s = (typeof scanText === 'string') ? scanText.trim() : '';
                     if (s) {
-                        this.query = s;
-                        await this.search();
-                        if (this.results.length) this.addItem(this.results[0]);
+                        const hit = window.takeScanMatch ? await window.takeScanMatch(s, '/api/price-checker/search') : null;
+                        if (hit && hit.item) {
+                            const existed = !!this.selected[hit.item.id];
+                            this.addItem(hit.item);
+                            if (this.selected[hit.item.id] && hit.qty > 1) {
+                                this.selected[hit.item.id].qty = existed
+                                    ? this.selected[hit.item.id].qty + hit.qty - 1
+                                    : hit.qty;
+                            }
+                        } else {
+                            this.query = (hit && hit.parsed && hit.parsed.code) ? hit.parsed.code : s;
+                            await this.search();
+                        }
                     }
                 } catch(e) {
                     if (e !== 'Cancelled') console.error('[PriceChecker] Scanner error:', e);
@@ -419,7 +441,8 @@
                 const next = () => {
                     if (idx >= entries.length) {
                         this.addingToCart = false;
-                        if (window.showToast) showToast('Items added to cart!', 'success');
+                        if (window.showToast) showToast(this._queued ? @json(__('messages.catalog_saved_cart')) : 'Items added to cart!', this._queued ? 'info' : 'success');
+                        this._queued = false;
                         window.dispatchEvent(new CustomEvent('cart-updated', { detail: { count: this.lastCartCount } }));
                         setTimeout(() => window.dispatchEvent(new CustomEvent('cart-updated', { detail: { count: this.lastCartCount } })), 500);
                         this.clearAll();
@@ -432,20 +455,26 @@
             },
 
             _addToCart(itemId, qty, cb) {
+                var finish = (result) => {
+                    if (result && result.queued) this._queued = true;
+                    if (result && typeof result.cart_count === 'number') {
+                        this.lastCartCount = result.cart_count;
+                        window.dispatchEvent(new CustomEvent('cart-updated', { detail: { count: this.lastCartCount } }));
+                    }
+                    cb();
+                };
+                if (window.catalogCache) {
+                    catalogCache.add(itemId, qty).then(finish).catch(() => finish({ queued: true }));
+                    return;
+                }
                 fetch('/cart/add', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': this.csrf },
                     body: JSON.stringify({ item_id: parseInt(itemId), quantity: qty }),
                 })
                 .then(r => r.json())
-                .then(data => {
-                    if (data.cart_count !== undefined) {
-                        this.lastCartCount = data.cart_count;
-                        window.dispatchEvent(new CustomEvent('cart-updated', { detail: { count: this.lastCartCount } }));
-                    }
-                })
-                .catch(() => {})
-                .finally(() => cb());
+                .then(data => finish({ cart_count: data.cart_count }))
+                .catch(() => finish({ queued: true }));
             },
         }));
     });

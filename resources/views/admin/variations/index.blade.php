@@ -480,7 +480,9 @@ function variationsPage() {
                 var scanText = window.normalizeScanText ? window.normalizeScanText(text) : '';
                 scanText = (typeof scanText === 'string') ? scanText.trim() : '';
                 if (scanText) {
-                    this.search = scanText;
+                    var hit = window.takeScanMatch ? await window.takeScanMatch(scanText, '{{ route("api.search") }}') : null;
+                    var code = (hit && hit.parsed && hit.parsed.code) ? hit.parsed.code : scanText;
+                    this.search = (hit && hit.item) ? (hit.parsed.code || code) : code;
                     this.scannerActive = false;
                     this.goToPage(1);
                 } else {

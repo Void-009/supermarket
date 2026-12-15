@@ -22,6 +22,7 @@ use App\Http\Controllers\Admin\SlideshowImageController;
 use App\Http\Controllers\Admin\SyncController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\VariationDuplicatesController;
+use App\Http\Controllers\Api\CatalogSnapshotController;
 use App\Http\Controllers\Api\SearchController;
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\ForgotPasswordController;
@@ -82,6 +83,10 @@ Route::post('/favorites/{item}/toggle', [FavoriteController::class, 'toggle'])->
 
 // Delivery locations API (public for checkout)
 Route::get('/api/delivery-locations', [DeliveryLocationController::class, 'activeLocations'])->name('api.delivery-locations');
+
+// Catalogue copy for the phone. Kept outside the search limit because a
+// full download is a handful of chunk requests, not a search.
+Route::middleware('throttle:180,1')->get('/api/catalog/snapshot', [CatalogSnapshotController::class, 'show'])->name('api.catalog.snapshot');
 
 // Live search API (public)
 Route::middleware('throttle:60,1')->group(function () {

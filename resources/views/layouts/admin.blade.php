@@ -691,9 +691,14 @@
                         var scanText = window.normalizeScanText ? window.normalizeScanText(text) : '';
                         scanText = (typeof scanText === 'string') ? scanText.trim() : '';
                         if (scanText) {
-                            this.query = scanText;
-                            if (this.$refs.searchInput) this.$refs.searchInput.value = scanText;
+                            var hit = window.takeScanMatch ? await window.takeScanMatch(scanText, '{{ route("api.search") }}') : null;
                             this.scannerActive = false;
+                            if (hit && hit.item && this.isItems) {
+                                this.selectItem(hit.item);
+                                return;
+                            }
+                            this.query = (hit && hit.parsed && hit.parsed.code) ? hit.parsed.code : scanText;
+                            if (this.$refs.searchInput) this.$refs.searchInput.value = this.query;
                             this.open = true;
                             this.search();
                         } else {

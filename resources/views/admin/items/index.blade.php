@@ -707,9 +707,14 @@
                     var scanText = window.normalizeScanText ? window.normalizeScanText(text) : '';
                     scanText = (typeof scanText === 'string') ? scanText.trim() : '';
                     if (scanText) {
-                        this.query = scanText;
-                        if (this.$refs.searchInput) this.$refs.searchInput.value = scanText;
+                        var hit = window.takeScanMatch ? await window.takeScanMatch(scanText, '{{ route("api.search") }}') : null;
                         this.scannerActive = false;
+                        if (hit && hit.item) {
+                            window.location.href = '/admin/items?search=' + encodeURIComponent(hit.item.display_name || hit.item.name || hit.parsed.code);
+                            return;
+                        }
+                        this.query = (hit && hit.parsed && hit.parsed.code) ? hit.parsed.code : scanText;
+                        if (this.$refs.searchInput) this.$refs.searchInput.value = this.query;
                         this.open = true;
                         this.search();
                     } else {

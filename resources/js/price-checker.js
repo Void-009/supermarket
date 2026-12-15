@@ -1,4 +1,4 @@
-var SCANNER_VERSION = 'v20-type';
+var SCANNER_VERSION = 'v21-match';
 window.SCANNER_VERSION = SCANNER_VERSION;
 console.log('[Barcode Scanner] Running version', SCANNER_VERSION);
 
@@ -63,6 +63,46 @@ function toDecodedText(value) {
 }
 
 window.normalizeScanText = toDecodedText;
+
+/**
+ * 1070*2 is item 1070, quantity 2. 1070@4*2 keeps the variation id.
+ * A plain barcode is returned unchanged with quantity 1.
+ */
+window.parseScanCode = function (raw) {
+    raw = toDecodedText(raw);
+    var code = raw;
+    var qty = 1;
+    var match = raw.match(/^(.+?)\*(\d+)$/);
+    if (match && match[1].trim()) {
+        code = match[1].trim();
+        qty = Math.max(1, Math.min(999, parseInt(match[2], 10) || 1));
+    }
+    return { raw: raw, code: code, qty: qty };
+};
+
+/**
+ * Ask the catalogue whether this reading is one item's barcode or item id.
+ * Resolves to { parsed, item, qty }. item is null when nothing matches.
+ */
+window.takeScanMatch = function (text, lookupUrl) {
+    var parsed = window.parseScanCode(text);
+    if (!parsed.code) {
+        return Promise.resolve({ parsed: parsed, item: null, qty: 1 });
+    }
+    var base = lookupUrl || '/api/search';
+    var join = base.indexOf('?') >= 0 ? '&' : '?';
+    var url = base + join + 'q=' + encodeURIComponent(parsed.raw) + '&by=code&limit=1';
+    return fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            var item = data && data.exact_match && data.items && data.items.length ? data.items[0] : null;
+            var qty = data && data.quantity ? data.quantity : parsed.qty;
+            return { parsed: parsed, item: item, qty: qty || 1 };
+        })
+        .catch(function () {
+            return { parsed: parsed, item: null, qty: parsed.qty };
+        });
+};
 
 function errorNameFrom(err) {
     if (!err) return '';
@@ -369,6 +409,10 @@ function stopDecodeLoop(scan) {
     if (scan.stillTimer) {
         clearInterval(scan.stillTimer);
         scan.stillTimer = null;
+    }
+    if (scan.ocrTimer) {
+        clearInterval(scan.ocrTimer);
+        scan.ocrTimer = null;
     }
 }
 
@@ -788,9 +832,16 @@ function addCaptureButton(scan) {
             try { text = readStillFrame(scan.decoder, scan.videoEl, true); } catch (e) {}
             scan.stillBusy = false;
             if (acceptStillText(scan, text)) return;
-            btn.disabled = false;
-            btn.textContent = 'Capture';
-            showScanMessage('The bars were not read. Type the numbers printed under the barcode.');
+            var shot = ocrCanvasFromVideo(scan.videoEl);
+            readPrintedCodes(shot).then(function (codes) {
+                if (scan.cancelled) return null;
+                return confirmPrintedCodes(scan, codes);
+            }).then(function (ok) {
+                if (ok || scan.cancelled) return;
+                btn.disabled = false;
+                btn.textContent = 'Capture';
+                showScanMessage('No matching item number in that picture. Type the numbers, or move closer.');
+            });
         }, 40);
     });
     el.appendChild(btn);
@@ -827,7 +878,7 @@ function startDecodeLoop(scan, ZXing) {
         hintShown = true;
         hintEl = document.createElement('div');
         hintEl.className = 'md-scanhint';
-        hintEl.textContent = 'If the picture stays blurry, type the numbers under the barcode.';
+        hintEl.textContent = 'Point at the barcode or the printed item number.';
         scan.container.appendChild(hintEl);
     }
 
@@ -920,6 +971,39 @@ function startDecodeLoop(scan, ZXing) {
 
         schedule();
     }
+
+    // Printed digits (a shelf label, a photo, 1070*2) are read on a slow
+    // timer. Barcode bars stay on the fast loop. A number is kept only when
+    // the catalogue has exactly one item with that id or barcode.
+    loadOcrWorker().catch(function () {});
+    scan.ocrTimer = window.setInterval(function () {
+        if (scan.cancelled || scan.ocrReading || Date.now() - startedAt < 900) return;
+        if (!scan.videoEl || !scan.videoEl.videoWidth) return;
+        var shot = ocrCanvasFromVideo(scan.videoEl);
+        if (!shot) return;
+        scan.ocrReading = true;
+        readPrintedCodes(shot).then(function (codes) {
+            scan.ocrReading = false;
+            if (scan.cancelled || !codes.length) return;
+            var key = codes.join('|');
+            if (key === scan._ocrRejectedKey) return;
+            if (key !== scan._ocrLastKey) {
+                scan._ocrLastKey = key;
+                return;
+            }
+            if (scan._ocrChecking) return;
+            if (scan._ocrRetryAt && Date.now() < scan._ocrRetryAt) return;
+            scan._ocrChecking = true;
+            confirmPrintedCodes(scan, codes).then(function (ok) {
+                scan._ocrChecking = false;
+                if (scan.cancelled) return;
+                if (ok === false) scan._ocrRejectedKey = key;
+                else if (ok == null) scan._ocrRetryAt = Date.now() + 4000;
+            });
+        }).catch(function () {
+            scan.ocrReading = false;
+        });
+    }, 1400);
 
     createNativeDetector().then(function (detector) {
         if (scan.cancelled) return;
@@ -1117,7 +1201,18 @@ function startFileScan(scan) {
                 }
             }).catch(function () {
                 if (scan.cancelled || ac.signal.aborted) return;
-                showFallback(scan, 'Could not read a barcode from that image. Try a clearer, closer photo.', { photo: true });
+                imageToCanvas(file, 1400).then(function (canvas) {
+                    return readPrintedCodes(canvas);
+                }).then(function (codes) {
+                    if (scan.cancelled || ac.signal.aborted) return null;
+                    return confirmPrintedCodes(scan, codes);
+                }).then(function (ok) {
+                    if (ok || scan.cancelled || ac.signal.aborted) return;
+                    showFallback(scan, 'Could not match a barcode or item number in that image. Try a clearer, closer photo.', { photo: true });
+                }).catch(function () {
+                    if (scan.cancelled || ac.signal.aborted) return;
+                    showFallback(scan, 'Could not read a barcode from that image. Try a clearer, closer photo.', { photo: true });
+                });
             });
         }).catch(function () {
             if (!scan.cancelled && !ac.signal.aborted) {
@@ -1153,6 +1248,140 @@ function decodeFileMultiScale(scan, file, decoder) {
     return attempt(0);
 }
 
+var _ocrWorkerPromise = null;
+var _ocrBroken = false;
+var _ocrCanvas = null;
+
+function loadOcrWorker() {
+    if (_ocrBroken) return Promise.reject('ocr-off');
+    if (_ocrWorkerPromise) return _ocrWorkerPromise;
+    _ocrWorkerPromise = new Promise(function (resolve, reject) {
+        var importer = new Function('return import("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.esm.min.js")');
+        importer().then(function (mod) {
+            var createWorker = mod.createWorker || (mod.default && mod.default.createWorker);
+            if (!createWorker) throw new Error('Text reader failed to load');
+            return createWorker('eng');
+        }).then(function (worker) {
+            return worker.setParameters({
+                tessedit_char_whitelist: '0123456789@*',
+                tessedit_pageseg_mode: '6'
+            }).then(function () { return worker; });
+        }).then(resolve).catch(function (err) {
+            _ocrWorkerPromise = null;
+            _ocrBroken = true;
+            console.warn('[scanBarcode] printed-number reader unavailable:', err);
+            reject(err);
+        });
+    });
+    return _ocrWorkerPromise;
+}
+
+function ocrCanvasFromVideo(video) {
+    if (!video || !video.videoWidth || !video.videoHeight) return null;
+    var vw = video.videoWidth;
+    var vh = video.videoHeight;
+    var sx = Math.round(vw * 0.08);
+    var sy = Math.round(vh * 0.2);
+    var sw = Math.max(1, Math.round(vw * 0.84));
+    var sh = Math.max(1, Math.round(vh * 0.6));
+    var dw = Math.min(720, sw);
+    var dh = Math.max(1, Math.round(sh * (dw / sw)));
+    if (!_ocrCanvas) _ocrCanvas = document.createElement('canvas');
+    if (_ocrCanvas.width !== dw || _ocrCanvas.height !== dh) {
+        _ocrCanvas.width = dw;
+        _ocrCanvas.height = dh;
+    }
+    var ctx = _ocrCanvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    try { ctx.filter = 'grayscale(1) contrast(1.45)'; } catch (e) {}
+    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
+    try { ctx.filter = 'none'; } catch (e) {}
+    return _ocrCanvas;
+}
+
+function codesInText(text) {
+    var found = [];
+    var re = /\d{3,14}(?:@\d{1,4})?(?:\*\d{1,3})?/g;
+    var src = String(text || '');
+    var match;
+    while ((match = re.exec(src))) {
+        if (found.indexOf(match[0]) === -1) found.push(match[0]);
+    }
+    found.sort(function (a, b) { return b.length - a.length; });
+    return found.slice(0, 4);
+}
+
+function readPrintedCodes(canvas) {
+    if (!canvas) return Promise.resolve([]);
+    return loadOcrWorker().then(function (worker) {
+        return worker.recognize(canvas);
+    }).then(function (result) {
+        var text = result && result.data ? result.data.text : '';
+        return codesInText(text);
+    }).catch(function () {
+        return [];
+    });
+}
+
+function lookupExactCode(scan, code) {
+    var base = (scan && scan.lookupUrl) || '/api/search';
+    var join = base.indexOf('?') >= 0 ? '&' : '?';
+    return fetch(base + join + 'q=' + encodeURIComponent(code) + '&by=code&limit=1', {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin'
+    }).then(function (r) {
+        if (!r.ok) return 'error';
+        return r.json();
+    }).then(function (data) {
+        if (data === 'error') return 'error';
+        return (data && data.exact_match && data.items && data.items.length) ? 'yes' : 'no';
+    }).catch(function () {
+        return 'error';
+    });
+}
+
+/**
+ * Keep a printed number only when it is the one catalogue match in the
+ * picture. A long barcode wins over a short price sitting next to it.
+ * Two different matching items means the picture is ambiguous, so the
+ * camera stays open.
+ */
+function confirmPrintedCodes(scan, codes) {
+    if (!codes || !codes.length || scan.cancelled) return Promise.resolve(false);
+    var pending = codes.slice();
+    var hits = [];
+    var failed = false;
+    function step() {
+        if (scan.cancelled) return Promise.resolve(false);
+        if (!pending.length || hits.length > 1) return Promise.resolve(hits);
+        var code = pending.shift();
+        return lookupExactCode(scan, code).then(function (answer) {
+            if (answer === 'yes') hits.push(code);
+            else if (answer === 'error') failed = true;
+            return step();
+        });
+    }
+    return step().then(function (found) {
+        if (scan.cancelled || found === false) return null;
+        var longHit = null;
+        var longCount = 0;
+        for (var i = 0; i < found.length; i++) {
+            var digits = found[i].replace(/\D/g, '');
+            if (digits.length >= 8) {
+                longCount++;
+                longHit = found[i];
+            }
+        }
+        var chosen = '';
+        if (longCount === 1) chosen = longHit;
+        else if (longCount === 0 && found.length === 1) chosen = found[0];
+        if (!chosen) return failed ? null : false;
+        playScanFeedback();
+        finishScan(scan, chosen);
+        return true;
+    });
+}
+
 window.scanBarcode = function (options) {
     options = options || {};
     ensureScannerStyles();
@@ -1168,6 +1397,7 @@ window.scanBarcode = function (options) {
         nativeDetector: null,
         removeVisibilityHook: null,
         containerId: options.containerId || null,
+        lookupUrl: options.lookupUrl || '/api/search',
         container: (options.containerId ? document.getElementById(options.containerId) : null) || null
     };
 
