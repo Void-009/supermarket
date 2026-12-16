@@ -105,7 +105,7 @@
                     @endphp
                     <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 transition-colors">
                         <input type="checkbox" name="permissions[process_orders]" value="1"
-                            {{ ($perms['process_orders'] ?? true) ? 'checked' : '' }}
+                            {{ ($perms['process_orders'] ?? false) ? 'checked' : '' }}
                             class="rounded border-gray-300 text-emerald-500 focus:ring-emerald-500">
                         <div>
                             <span class="text-sm font-medium text-gray-700">Process Orders</span>
@@ -216,7 +216,7 @@
                     <label class="flex items-center gap-3 p-3 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 transition-colors">
                         <input type="hidden" name="permissions[share_whatsapp]" value="0">
                         <input type="checkbox" name="permissions[share_whatsapp]" value="1"
-                            {{ ($perms['share_whatsapp'] ?? true) ? 'checked' : '' }}
+                            {{ ($perms['share_whatsapp'] ?? false) ? 'checked' : '' }}
                             class="rounded border-gray-300 text-emerald-500 focus:ring-emerald-500">
                         <div>
                             <span class="text-sm font-medium text-gray-700">Share on WhatsApp</span>

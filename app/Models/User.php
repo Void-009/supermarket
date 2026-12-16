@@ -124,15 +124,50 @@ class User extends Authenticatable implements MustVerifyEmail
             ->distinct()->pluck('category_id')->toArray();
     }
 
+    public const PERMISSIONS = [
+        'process_orders',
+        'modify_items',
+        'manage_categories',
+        'manage_delivery_locations',
+        'manage_bank_accounts',
+        'manage_payment_settings',
+        'view_sync',
+        'manage_users',
+        'view_revenue',
+        'manage_complaints',
+        'manage_discounts',
+        'manage_chat',
+        'share_whatsapp',
+        'reverse_orders',
+        'restore_cancelled_orders',
+    ];
+
     public function hasPermission(string $permission): bool
     {
         if ($this->isSuperadmin()) {
             return true;
         }
 
-        $permissions = $this->permissions ?? [];
+        $value = ($this->permissions ?? [])[$permission] ?? false;
 
-        return (bool) ($permissions[$permission] ?? false);
+        // Stored values can be real booleans or the strings "0" and "1"
+        // from a checkbox. A plain (bool) cast treats "0" as true.
+        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    /**
+     * The checkboxes the admin left ticked. An unticked box is absent from
+     * the request, so this must not fall back to the role's default set.
+     */
+    public static function permissionsFromInput(array $submitted): array
+    {
+        $permissions = [];
+
+        foreach (self::PERMISSIONS as $key) {
+            $permissions[$key] = filter_var($submitted[$key] ?? false, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        return $permissions;
     }
 
     /**

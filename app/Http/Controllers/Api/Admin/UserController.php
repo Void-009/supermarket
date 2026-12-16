@@ -100,9 +100,7 @@ class UserController extends Controller
         if ($data['role'] === 'superadmin') {
             $data['permissions'] = (new User(['role' => 'superadmin']))->getDefaultPermissions();
         } else {
-            $defaults = (new User(['role' => $data['role']]))->getDefaultPermissions();
-            $submitted = $request->input('permissions', []);
-            $data['permissions'] = array_merge($defaults, $submitted);
+            $data['permissions'] = User::permissionsFromInput($request->input('permissions', []));
 
             if (! auth()->user()->isSuperadmin()) {
                 $data['permissions']['manage_users'] = false;
@@ -167,12 +165,10 @@ class UserController extends Controller
         }
 
         if ($request->has('permissions')) {
-            $defaults = (new User(['role' => $data['role']]))->getDefaultPermissions();
-            $submitted = $request->input('permissions', []);
-            $data['permissions'] = array_merge($defaults, $submitted);
+            $data['permissions'] = User::permissionsFromInput($request->input('permissions', []));
 
             if (! auth()->user()->isSuperadmin()) {
-                $data['permissions']['manage_users'] = $user->permissions['manage_users'] ?? false;
+                $data['permissions']['manage_users'] = filter_var($user->permissions['manage_users'] ?? false, FILTER_VALIDATE_BOOLEAN);
             }
         }
 

@@ -14,7 +14,7 @@ class ItemController extends Controller
 {
     public function index(Request $request)
     {
-        if (!auth()->user()->hasPermission('modify_items') && !auth()->user()->isSuperadmin() && !auth()->user()->isAdmin()) {
+        if (!auth()->user()->hasPermission('modify_items')) {
             abort(403, 'You do not have permission to view items.');
         }
 
@@ -87,7 +87,7 @@ class ItemController extends Controller
      */
     public function missingImages(Request $request)
     {
-        if (!auth()->user()->hasPermission('modify_items') && !auth()->user()->isSuperadmin() && !auth()->user()->isAdmin()) {
+        if (!auth()->user()->hasPermission('modify_items')) {
             abort(403, 'You do not have permission to view items.');
         }
 
