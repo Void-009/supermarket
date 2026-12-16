@@ -8,20 +8,20 @@ use PHPUnit\Framework\TestCase;
 
 class PosScanCodeTest extends TestCase
 {
-    public function test_payload_is_pos_id_star_quantity(): void
+    public function test_payload_is_quantity_star_pos_id(): void
     {
         $service = new BarcodeService;
 
-        $this->assertSame('1070*2', $service->posScanCode('1070', 2));
-        $this->assertSame('1070*1', $service->posScanCode(' 1070 ', 1));
+        $this->assertSame('2*1070', $service->posScanCode('1070', 2));
+        $this->assertSame('1*1070', $service->posScanCode(' 1070 ', 1));
     }
 
-    public function test_variation_keeps_its_at_id_and_still_appends_quantity(): void
+    public function test_variation_keeps_its_at_id_after_the_quantity(): void
     {
         $service = new BarcodeService;
 
-        $this->assertSame('1070@4*2', $service->posScanCode('1070@4', 2));
-        $this->assertSame('1070@4907*3', $service->posScanCode('1070@4907', 3));
+        $this->assertSame('2*1070@4', $service->posScanCode('1070@4', 2));
+        $this->assertSame('7*7078@564', $service->posScanCode('7078@564', 7));
     }
 
     public function test_batch_is_every_line_in_one_code(): void
@@ -29,10 +29,26 @@ class PosScanCodeTest extends TestCase
         $service = new BarcodeService;
 
         $this->assertSame(
-            '1070@4907*1,1068*1,7074*1',
-            $service->posBatchCode(['1070@4907*1', '1068*1', '', null, '7074*1'])
+            '2*1070,7*7078@564,1*7074',
+            $service->posBatchCode(['2*1070', '7*7078@564', '', null, '1*7074'])
         );
         $this->assertNull($service->posBatchCode([null, '']));
+    }
+
+    public function test_order_number_sits_in_front_of_the_item_list(): void
+    {
+        $service = new BarcodeService;
+
+        $this->assertSame(
+            '#32|2*1070,3*1070@4',
+            $service->posOrderCode(32, ['2*1070', '3*1070@4'])
+        );
+        $this->assertSame(
+            '#32|2*1070',
+            $service->posOrderCode(' 32 ', ['2*1070'])
+        );
+        $this->assertNull($service->posOrderCode(32, [null, '']));
+        $this->assertNull($service->posOrderCode('', ['2*1070']));
     }
 
     public function test_missing_id_or_quantity_is_not_encoded(): void

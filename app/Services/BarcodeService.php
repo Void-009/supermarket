@@ -61,10 +61,8 @@ class BarcodeService
     /**
      * Payload a counter scanner should read for one order line.
      *
-     * A normal item is {pos id}*{qty}, for example 1070*2.
-     * A variation already stores its POS id with @, for example 1070@4,
-     * so the same rule produces 1070@4*2. The quantity is never folded
-     * into the @ segment.
+     * Quantity comes first: {qty}*{pos id}, for example 2*1070.
+     * A variation keeps the @ inside the id, for example 7*7078@564.
      */
     public function posScanCode(?string $posItemId, int $quantity): ?string
     {
@@ -73,14 +71,14 @@ class BarcodeService
             return null;
         }
 
-        return $posItemId.'*'.$quantity;
+        return $quantity.'*'.$posItemId;
     }
 
     /**
      * Every line of an order in one scan.
      *
-     * 1070@4907*1,1068*1,7074*1
-     * Split on the comma, then on *. The number after * is the quantity.
+     * 1*1070@4907,1*1068,1*7074
+     * Split on the comma, then on the first *. The number before * is the quantity.
      * A variation id keeps its @.
      */
     public function posBatchCode(iterable $codes): ?string
@@ -95,6 +93,26 @@ class BarcodeService
         }
 
         return $parts === [] ? null : implode(',', $parts);
+    }
+
+    /**
+     * The online order number, then the item list.
+     *
+     * #32|2*1070,3*1070@4
+     * Digits between # and | are the order. Everything after | is the batch:
+     * split on the comma, then on the first *. A second scan of the same
+     * order number is a repeat sale.
+     */
+    public function posOrderCode(int|string $orderId, iterable $codes): ?string
+    {
+        $batch = $this->posBatchCode($codes);
+        $orderId = trim((string) $orderId);
+
+        if ($batch === null || $orderId === '' || ! ctype_digit($orderId)) {
+            return null;
+        }
+
+        return '#'.$orderId.'|'.$batch;
     }
 
     public function code128Svg(string $text): ?string

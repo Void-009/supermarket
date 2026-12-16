@@ -154,7 +154,7 @@ class PosBarcodeSheetTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('1070*2,1070@4*3', $html);
+        $this->assertStringContainsString('#'.$order->id.'|2*1070,3*1070@4', $html);
         $this->assertStringContainsString('size: 80mm auto', $html);
         $this->assertStringContainsString('height: 14mm', $html);
         $this->assertSame(1, substr_count($html, '<svg xmlns="http://www.w3.org/2000/svg"'));

@@ -35,6 +35,7 @@
 <body>
     <div class="c store">M-DELIGHT SINGER STORES</div>
     <div class="c sub">POS SALE · ORDER #{{ $order->id }}</div>
+    <div class="c sub">Digits after # are this order. Scan the code once.</div>
     <hr>
 
     @if($svg)

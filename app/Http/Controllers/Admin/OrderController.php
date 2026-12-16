@@ -391,7 +391,7 @@ class OrderController extends Controller
             ];
         });
 
-        $batch = $barcodeService->posBatchCode($lines->pluck('code'));
+        $batch = $barcodeService->posOrderCode($order->id, $lines->pluck('code'));
 
         return view('admin.orders.pos-barcodes', [
             'order' => $order,
