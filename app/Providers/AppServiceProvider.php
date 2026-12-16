@@ -36,6 +36,17 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(120)->by($request->user()?->id ?: $request->ip());
         });
 
+        // One wrong password must not lock every staff member on the shop's
+        // shared internet connection. Each account still gets its own cap.
+        RateLimiter::for('login', function (Request $request) {
+            $email = strtolower(trim((string) $request->input('email')));
+
+            return [
+                Limit::perMinute(10)->by('login-email|'.$email.'|'.$request->ip()),
+                Limit::perMinute(60)->by('login-ip|'.$request->ip()),
+            ];
+        });
+
         Gate::define('manage_users', function ($user) {
             return $user->hasPermission('manage_users');
         });

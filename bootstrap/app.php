@@ -32,6 +32,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(\App\Http\Middleware\SyncCleanup::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->renderable(function (\Illuminate\Http\Exceptions\ThrottleRequestsException $e, $request) {
+            if ($request->is('login') && ! $request->expectsJson()) {
+                return redirect()->route('login')->withErrors([
+                    'email' => 'Too many sign-in attempts. Wait a minute and try again.',
+                ])->onlyInput('email');
+            }
+        });
         $exceptions->renderable(function (\Illuminate\Auth\Access\AuthorizationException $e, $request) {
             if ($request->expectsJson()) {
                 return response()->json(['message' => 'Unauthorized.'], 403);
