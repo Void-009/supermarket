@@ -189,6 +189,9 @@
                         <span id="picked-badge" class="text-xs font-medium px-2.5 py-1 rounded-full {{ $unpickedCount === 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600' }}">
                             {{ $order->items->whereNotNull('picked_at')->count() }} / {{ $order->items->count() }} picked
                         </span>
+                        <button type="button" onclick="markAllPicked(true)" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors">
+                            <i data-lucide="check-check" class="w-3.5 h-3.5"></i> Select all
+                        </button>
                         <button type="button" onclick="document.getElementById('picking-modal').classList.remove('hidden')" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-emerald-500 hover:bg-emerald-600 rounded-lg transition-colors shadow-sm">
                             <i data-lucide="clipboard-check" class="w-3.5 h-3.5"></i> Verify / Pick Items
                         </button>
@@ -505,14 +508,19 @@
 {{-- Picking / Verification Modal --}}
 <div id="picking-modal" class="hidden fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col">
-        <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-            <div>
+        <div class="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
+            <div class="min-w-0">
                 <h3 class="text-lg font-bold text-gray-900" style="font-family:'Poppins',sans-serif;">Picking Verification</h3>
                 <p class="text-xs text-gray-500 mt-0.5">Tick each item after taking it from the shelf.</p>
             </div>
-            <button type="button" onclick="document.getElementById('picking-modal').classList.add('hidden')" class="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
-                <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" id="select-all-picked-btn" onclick="markAllPicked(true)" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors">
+                    <i data-lucide="check-check" class="w-3.5 h-3.5"></i> Select all
+                </button>
+                <button type="button" onclick="document.getElementById('picking-modal').classList.add('hidden')" class="p-2 text-gray-400 hover:text-gray-600 rounded-lg hover:bg-gray-100">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
         </div>
         <div class="overflow-y-auto flex-1 divide-y divide-gray-50">
             @foreach($order->items as $orderItem)
@@ -538,9 +546,13 @@
             </label>
             @endforeach
         </div>
-        <div class="px-6 py-4 border-t border-gray-100 flex items-center justify-between">
+        <div class="px-6 py-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
             <p class="text-sm text-gray-600"><span id="modal-picked-count">{{ $order->items->whereNotNull('picked_at')->count() }}</span> of {{ $order->items->count() }} items picked</p>
-            <button type="button" onclick="document.getElementById('picking-modal').classList.add('hidden')" class="px-4 py-2 text-sm font-semibold text-white bg-emerald-500 hover:bg-emerald-600 rounded-xl transition-colors shadow-sm">Done</button>
+            <div class="flex items-center gap-2">
+                <button type="button" onclick="markAllPicked(false)" class="px-3 py-2 text-sm font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors">Clear all</button>
+                <button type="button" onclick="markAllPicked(true)" class="px-3 py-2 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition-colors">Select all</button>
+                <button type="button" onclick="document.getElementById('picking-modal').classList.add('hidden')" class="px-4 py-2 text-sm font-semibold text-white bg-emerald-500 hover:bg-emerald-600 rounded-xl transition-colors shadow-sm">Done</button>
+            </div>
         </div>
     </div>
 </div>
@@ -653,6 +665,37 @@
         })
         .catch(() => {
             checkbox.checked = !checkbox.checked;
+            showToast('Network error. Please try again.', 'error');
+        });
+    }
+
+    function markAllPicked(picked) {
+        const buttons = document.querySelectorAll('#select-all-picked-btn, button[onclick="markAllPicked(true)"], button[onclick="markAllPicked(false)"]');
+        buttons.forEach(function (btn) { btn.disabled = true; });
+
+        fetch('{{ route('admin.orders.items.mark-all-picked', $order) }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({ picked: !!picked })
+        })
+        .then(res => res.json().then(data => ({ ok: res.ok, data })))
+        .then(({ ok, data }) => {
+            buttons.forEach(function (btn) { btn.disabled = false; });
+            if (!ok || !data.success) {
+                showToast(data.message || 'Failed to update items.', 'error');
+                return;
+            }
+            (data.item_ids || []).forEach(function (id) {
+                syncPickedUI(id, data.picked, data.picked_count, data.total_count);
+            });
+            showToast(data.picked ? 'All items marked as picked.' : 'All items unmarked.', 'success');
+        })
+        .catch(() => {
+            buttons.forEach(function (btn) { btn.disabled = false; });
             showToast('Network error. Please try again.', 'error');
         });
     }

@@ -508,6 +508,41 @@ class OrderController extends Controller
         ]);
     }
 
+    public function markAllItemsPicked(Request $request, Order $order)
+    {
+        $this->authorizeOrderAccess($order);
+
+        $picked = $request->boolean('picked', true);
+        $now = now();
+        $userId = auth()->id();
+
+        if ($picked) {
+            $order->items()
+                ->whereNull('picked_at')
+                ->update([
+                    'picked_at' => $now,
+                    'picked_by' => $userId,
+                ]);
+        } else {
+            $order->items()->update([
+                'picked_at' => null,
+                'picked_by' => null,
+            ]);
+        }
+
+        $totalCount = $order->items()->count();
+        $pickedCount = $picked ? $totalCount : 0;
+        $itemIds = $order->items()->pluck('id')->all();
+
+        return response()->json([
+            'success' => true,
+            'picked' => $picked,
+            'picked_count' => $pickedCount,
+            'total_count' => $totalCount,
+            'item_ids' => $itemIds,
+        ]);
+    }
+
     public function confirmDeliveryFee(Request $request, Order $order)
     {
         if ($order->delivery_method !== 'delivery') {

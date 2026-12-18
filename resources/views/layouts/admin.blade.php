@@ -200,7 +200,7 @@
                     <i data-lucide="users" class="w-5 h-5"></i> Users
                 </a>
                 @endif
-                <a href="{{ route('admin.profile') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.profile') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                <a href="{{ route('admin.profile') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.profile', 'admin.two-factor.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
                     <i data-lucide="user-circle" class="w-5 h-5"></i> Profile
                 </a>
             </nav>
@@ -304,7 +304,7 @@
                         <i data-lucide="users" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Users</span>
                     </a>
                     @endif
-                    <a href="{{ route('admin.profile') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.profile') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                    <a href="{{ route('admin.profile') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.profile', 'admin.two-factor.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
                         <i data-lucide="user-circle" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Profile</span>
                     </a>
                 </nav>

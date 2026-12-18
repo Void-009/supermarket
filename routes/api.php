@@ -86,6 +86,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/orders/{order}/verify-payment', [\App\Http\Controllers\Api\Admin\OrderController::class, 'verifyPayment']);
             Route::post('/orders/{order}/confirm-delivery-fee', [\App\Http\Controllers\Api\Admin\OrderController::class, 'confirmDeliveryFee']);
             Route::post('/orders/{order}/items/{orderItem}/toggle-picked', [\App\Http\Controllers\Api\Admin\OrderController::class, 'toggleItemPicked']);
+            Route::post('/orders/{order}/items/mark-all-picked', [\App\Http\Controllers\Api\Admin\OrderController::class, 'markAllItemsPicked']);
             Route::post('/orders/bulk', [\App\Http\Controllers\Api\Admin\OrderController::class, 'bulk']);
 
             Route::get('/items', [\App\Http\Controllers\Api\Admin\ItemController::class, 'index']);
@@ -113,6 +114,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/users/{user}/reset-password', [\App\Http\Controllers\Api\Admin\UserController::class, 'sendResetLink']);
             Route::post('/users/{user}/recover', [\App\Http\Controllers\Api\Admin\UserController::class, 'recover']);
             Route::post('/users/bulk', [\App\Http\Controllers\Api\Admin\UserController::class, 'bulk']);
+            Route::post('/users/send-delete-otp', [\App\Http\Controllers\Admin\TwoFactorController::class, 'sendDeleteOtp']);
 
             Route::get('/complaints', [\App\Http\Controllers\Api\Admin\ComplaintController::class, 'index']);
             Route::get('/complaints/{complaint}', [\App\Http\Controllers\Api\Admin\ComplaintController::class, 'show']);

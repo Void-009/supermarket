@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\SuperadminStepUp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Password;
@@ -93,6 +94,10 @@ class UserController extends Controller
             return response()->json(['success' => false, 'message' => 'Only a superadmin can create another superadmin.'], 403);
         }
 
+        if ($data['role'] === 'superadmin') {
+            SuperadminStepUp::requirePassword($request);
+        }
+
         $data['email'] = Str::lower($data['email']);
         $data['password'] = bcrypt($data['password']);
         $data['is_active'] = $request->boolean('is_active');
@@ -121,16 +126,24 @@ class UserController extends Controller
     {
         abort_unless(auth()->user()->hasPermission('manage_users'), 403, 'You do not have permission to manage users.');
 
-        if ($user->isSuperadmin()) {
+        if (! $user->canBeManagedBy(auth()->user()) && $user->id !== auth()->id()) {
+            return response()->json(['success' => false, 'message' => 'Cannot edit this user.'], 422);
+        }
+
+        if ($user->isSuperadmin() && ! auth()->user()->isSuperadmin()) {
             return response()->json(['success' => false, 'message' => 'Cannot edit superadmin.'], 422);
         }
+
+        $roles = auth()->user()->isSuperadmin()
+            ? 'required|in:superadmin,admin,agent'
+            : 'required|in:admin,agent';
 
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email,' . $user->id,
             'password' => ['nullable', PasswordRule::defaults()],
             'phone' => 'nullable|string|max:20',
-            'role' => 'required|in:admin,agent',
+            'role' => $roles,
             'is_active' => 'boolean',
             'permissions' => 'nullable|array',
             'permissions.process_orders' => 'boolean',
@@ -150,7 +163,37 @@ class UserController extends Controller
             'permissions.restore_cancelled_orders' => 'boolean',
         ]);
 
+        if (($data['role'] ?? '') === 'superadmin' && ! auth()->user()->isSuperadmin()) {
+            return response()->json(['success' => false, 'message' => 'Only a superadmin can assign that role.'], 403);
+        }
+
         $data['email'] = Str::lower($data['email']);
+        $data['is_active'] = $request->boolean('is_active');
+
+        if ($user->id === auth()->id() && ! $data['is_active']) {
+            return response()->json(['success' => false, 'message' => 'You cannot deactivate your own account.'], 422);
+        }
+
+        $becomesSuperadmin = $data['role'] === 'superadmin' && ! $user->isSuperadmin();
+        $staysOrWasSuperadmin = $user->isSuperadmin() || $becomesSuperadmin;
+        $deactivatingSuperadmin = $user->isSuperadmin() && ! $data['is_active'];
+        $demotingSuperadmin = $user->isSuperadmin() && $data['role'] !== 'superadmin';
+
+        if ($staysOrWasSuperadmin) {
+            if ($deactivatingSuperadmin || $demotingSuperadmin) {
+                SuperadminStepUp::requirePasswordAndTargetEmail($request, $user);
+            } else {
+                SuperadminStepUp::requirePassword($request);
+            }
+        }
+
+        if ($deactivatingSuperadmin) {
+            SuperadminStepUp::guardLastActive($user, 'deactivate');
+        }
+
+        if ($demotingSuperadmin) {
+            SuperadminStepUp::guardLastActive($user, 'demote');
+        }
 
         if ($request->filled('password')) {
             $data['password'] = bcrypt($data['password']);
@@ -158,13 +201,9 @@ class UserController extends Controller
             unset($data['password']);
         }
 
-        $data['is_active'] = $request->boolean('is_active');
-
-        if ($user->id === auth()->id() && ! $data['is_active']) {
-            return response()->json(['success' => false, 'message' => 'You cannot deactivate your own account.'], 422);
-        }
-
-        if ($request->has('permissions')) {
+        if ($data['role'] === 'superadmin') {
+            $data['permissions'] = (new User(['role' => 'superadmin']))->getDefaultPermissions();
+        } elseif ($request->has('permissions')) {
             $data['permissions'] = User::permissionsFromInput($request->input('permissions', []));
 
             if (! auth()->user()->isSuperadmin()) {
@@ -181,12 +220,22 @@ class UserController extends Controller
         ]);
     }
 
-    public function destroy(User $user): JsonResponse
+    public function destroy(Request $request, User $user): JsonResponse
     {
         abort_unless(auth()->user()->hasPermission('manage_users'), 403, 'You do not have permission to manage users.');
 
-        if ($user->isSuperadmin() || $user->id === auth()->id()) {
+        if (! $user->canBeManagedBy(auth()->user())) {
             return response()->json(['success' => false, 'message' => 'Cannot delete this user.'], 422);
+        }
+
+        if ($user->id === auth()->id()) {
+            return response()->json(['success' => false, 'message' => 'You cannot delete your own account.'], 422);
+        }
+
+        if ($user->isSuperadmin()) {
+            SuperadminStepUp::requirePasswordAndTargetEmail($request, $user);
+            SuperadminStepUp::guardLastActive($user, 'delete');
+            SuperadminStepUp::requireDeleteOtp($request, auth()->user());
         }
 
         $user->delete();
@@ -194,12 +243,16 @@ class UserController extends Controller
         return response()->json(['success' => true, 'message' => 'User deleted successfully.']);
     }
 
-    public function sendResetLink(User $user): JsonResponse
+    public function sendResetLink(Request $request, User $user): JsonResponse
     {
         abort_unless(auth()->user()->hasPermission('manage_users'), 403, 'You do not have permission to manage users.');
 
+        if (! $user->canBeManagedBy(auth()->user())) {
+            return response()->json(['success' => false, 'message' => 'Cannot send reset link for this user.'], 422);
+        }
+
         if ($user->isSuperadmin()) {
-            return response()->json(['success' => false, 'message' => 'Cannot send reset link for superadmin.'], 422);
+            SuperadminStepUp::requirePassword($request);
         }
 
         $status = Password::sendResetLink(['email' => $user->email]);
@@ -207,19 +260,27 @@ class UserController extends Controller
         return response()->json([
             'success' => $status === Password::RESET_LINK_SENT,
             'message' => $status === Password::RESET_LINK_SENT
-                ? 'Password reset link sent to ' . $user->email
+                ? 'Password reset link sent to '.$user->email
                 : 'Failed to send reset link. Please try again.',
         ]);
     }
 
-    public function recover($userId): JsonResponse
+    public function recover(Request $request, $userId): JsonResponse
     {
         abort_unless(auth()->user()->hasPermission('manage_users'), 403, 'You do not have permission to manage users.');
 
         $user = User::withTrashed()->findOrFail($userId);
 
-        if ($user->isSuperadmin()) {
+        if ($user->id === auth()->id()) {
+            return response()->json(['success' => false, 'message' => 'Cannot recover your own account this way.'], 422);
+        }
+
+        if ($user->isSuperadmin() && ! auth()->user()->isSuperadmin()) {
             return response()->json(['success' => false, 'message' => 'Cannot recover superadmin.'], 422);
+        }
+
+        if ($user->isSuperadmin()) {
+            SuperadminStepUp::requirePassword($request);
         }
 
         $user->update(['is_active' => true]);
@@ -246,19 +307,51 @@ class UserController extends Controller
         ]);
 
         $users = User::whereIn('id', $validated['ids'])->get();
+        $touchesSuperadmin = $users->contains(fn (User $user) => $user->isSuperadmin())
+            && in_array($validated['action'], ['delete', 'deactivate'], true);
+
+        if ($touchesSuperadmin) {
+            SuperadminStepUp::requirePasswordAndBulkPhrase($request);
+        }
+
+        $deletesSuperadmin = $validated['action'] === 'delete'
+            && $users->contains(fn (User $user) => $user->isSuperadmin());
+
+        if ($deletesSuperadmin) {
+            SuperadminStepUp::requireDeleteOtp($request, auth()->user());
+        }
+
         $count = 0;
 
         foreach ($users as $user) {
-            if ($user->isSuperadmin() || $user->id === auth()->id()) {
+            if ($user->id === auth()->id()) {
                 continue;
             }
 
-            match ($validated['action']) {
-                'delete' => $user->delete(),
-                'activate' => $user->update(['is_active' => true]),
-                'deactivate' => $user->update(['is_active' => false]),
-            };
-            $count++;
+            if ($user->isSuperadmin() && ! auth()->user()->isSuperadmin()) {
+                continue;
+            }
+
+            if (in_array($validated['action'], ['delete', 'deactivate'], true) && ! $user->canBeManagedBy(auth()->user())) {
+                continue;
+            }
+
+            if ($validated['action'] === 'delete') {
+                if ($user->isSuperadmin() && SuperadminStepUp::isLastActive($user)) {
+                    continue;
+                }
+                $user->delete();
+                $count++;
+            } elseif ($validated['action'] === 'activate') {
+                $user->update(['is_active' => true]);
+                $count++;
+            } elseif ($validated['action'] === 'deactivate') {
+                if ($user->isSuperadmin() && SuperadminStepUp::isLastActive($user)) {
+                    continue;
+                }
+                $user->update(['is_active' => false]);
+                $count++;
+            }
         }
 
         $labels = ['delete' => 'deleted', 'activate' => 'activated', 'deactivate' => 'deactivated'];

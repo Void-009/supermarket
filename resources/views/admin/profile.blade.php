@@ -114,5 +114,26 @@
             </div>
         </form>
     </div>
+
+    @if($user->isSuperadmin())
+    <div class="mt-6 bg-white rounded-xl shadow-sm border border-gray-100">
+        <div class="px-4 sm:px-6 py-5 border-b border-gray-100">
+            <h3 class="text-lg font-semibold text-gray-900" style="font-family:'Poppins',sans-serif;">Security</h3>
+            <p class="text-sm text-gray-500 mt-1">Authenticator codes for deleting other superadmins.</p>
+        </div>
+        <div class="p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p class="text-sm text-gray-600">
+                @if($user->hasTwoFactorEnabled())
+                    Authenticator app is <span class="font-semibold text-emerald-700">enabled</span>.
+                @else
+                    Authenticator app is <span class="font-semibold text-amber-700">not enabled</span> — email codes will be used instead.
+                @endif
+            </p>
+            <a href="{{ route('admin.two-factor.show') }}" class="inline-flex justify-center px-4 py-2.5 text-sm font-semibold text-white bg-emerald-500 hover:bg-emerald-600 rounded-xl">
+                Manage authenticator
+            </a>
+        </div>
+    </div>
+    @endif
 </div>
 @endsection

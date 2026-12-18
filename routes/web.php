@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\PosSyncDashboardController;
 use App\Http\Controllers\Admin\RevenueController;
 use App\Http\Controllers\Admin\SlideshowImageController;
 use App\Http\Controllers\Admin\SyncController;
+use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\VariationDuplicatesController;
 use App\Http\Controllers\Api\CatalogSnapshotController;
@@ -166,6 +167,13 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'admin'])-
     Route::get('/profile', [DashboardController::class, 'profile'])->name('profile');
     Route::put('/profile', [DashboardController::class, 'updateProfile'])->name('profile.update');
 
+    // Superadmin authenticator (TOTP) + email OTP for destructive actions
+    Route::get('/two-factor', [TwoFactorController::class, 'show'])->name('two-factor.show');
+    Route::post('/two-factor/start', [TwoFactorController::class, 'start'])->name('two-factor.start')->middleware('throttle:6,1');
+    Route::post('/two-factor/confirm', [TwoFactorController::class, 'confirm'])->name('two-factor.confirm')->middleware('throttle:10,1');
+    Route::post('/two-factor/disable', [TwoFactorController::class, 'disable'])->name('two-factor.disable')->middleware('throttle:6,1');
+    Route::post('/two-factor/send-delete-otp', [TwoFactorController::class, 'sendDeleteOtp'])->name('two-factor.send-delete-otp')->middleware('throttle:5,1');
+
     // Items
     Route::middleware('can:modify_items')->group(function () {
         Route::get('/items', [ItemController::class, 'index'])->name('items.index');
@@ -260,6 +268,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'admin'])-
         Route::post('/orders/{order}/email-receipt', [OrderController::class, 'emailReceipt'])->name('orders.email-receipt');
         Route::put('/orders/{order}/confirm-delivery-fee', [OrderController::class, 'confirmDeliveryFee'])->name('orders.confirm-delivery-fee');
         Route::post('/orders/{order}/items/{orderItem}/toggle-picked', [OrderController::class, 'toggleItemPicked'])->name('orders.items.toggle-picked');
+        Route::post('/orders/{order}/items/mark-all-picked', [OrderController::class, 'markAllItemsPicked'])->name('orders.items.mark-all-picked');
     });
 
     // Sync

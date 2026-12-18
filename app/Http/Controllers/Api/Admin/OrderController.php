@@ -374,6 +374,40 @@ class OrderController extends Controller
         ]);
     }
 
+    public function markAllItemsPicked(Request $request, Order $order): JsonResponse
+    {
+        $this->authorizeOrderAccess($order);
+
+        $picked = $request->boolean('picked', true);
+        $now = now();
+        $userId = auth()->id();
+
+        if ($picked) {
+            $order->items()
+                ->whereNull('picked_at')
+                ->update([
+                    'picked_at' => $now,
+                    'picked_by' => $userId,
+                ]);
+        } else {
+            $order->items()->update([
+                'picked_at' => null,
+                'picked_by' => null,
+            ]);
+        }
+
+        $totalCount = $order->items()->count();
+        $pickedCount = $picked ? $totalCount : 0;
+
+        return response()->json([
+            'success' => true,
+            'picked' => $picked,
+            'picked_count' => $pickedCount,
+            'total_count' => $totalCount,
+            'item_ids' => $order->items()->pluck('id')->all(),
+        ]);
+    }
+
     public function bulk(Request $request): JsonResponse
     {
         $validated = $request->validate([

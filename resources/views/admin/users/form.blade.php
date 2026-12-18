@@ -67,8 +67,8 @@
                     <label class="block text-sm font-medium text-gray-700 mb-1.5">Role <span class="text-red-500">*</span></label>
                     <select name="role" id="role-select" required
                         class="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-colors bg-white">
-                        @if(!$user && Auth::user()->isSuperadmin())
-                        <option value="superadmin" {{ old('role') === 'superadmin' ? 'selected' : '' }}>Super Admin</option>
+                        @if(Auth::user()->isSuperadmin())
+                        <option value="superadmin" {{ old('role', $user->role ?? '') === 'superadmin' ? 'selected' : '' }}>Super Admin</option>
                         @endif
                         <option value="admin" {{ old('role', $user->role ?? '') === 'admin' ? 'selected' : '' }}>Admin</option>
                         <option value="agent" {{ old('role', $user->role ?? '') === 'agent' ? 'selected' : '' }}>Agent</option>
@@ -256,6 +256,32 @@
                 </div>
             </div>
 
+            <div id="superadmin-stepup" class="hidden border-t border-gray-100 pt-6 space-y-4">
+                <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl">
+                    <p class="text-sm font-semibold text-amber-900">Confirm with your password</p>
+                    <p class="text-xs text-amber-800 mt-1">Changing a superadmin needs a second check, so a stolen session cannot wipe the owners.</p>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Your password <span class="text-red-500">*</span></label>
+                    <input type="password" name="current_password" id="current_password" autocomplete="current-password"
+                        class="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-colors"
+                        placeholder="Enter your own login password">
+                    @error('current_password')
+                        <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+                <div id="superadmin-email-confirm" class="hidden">
+                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Type their email to confirm <span class="text-red-500">*</span></label>
+                    <input type="text" name="superadmin_confirm" id="superadmin_confirm" value="{{ old('superadmin_confirm') }}"
+                        class="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-colors"
+                        placeholder="{{ $user?->email ?? 'superadmin@example.com' }}" autocomplete="off">
+                    <p class="text-xs text-gray-500 mt-1">Needed when you deactivate or demote a superadmin.</p>
+                    @error('superadmin_confirm')
+                        <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+            </div>
+
             <div class="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-gray-100">
                 <a href="{{ route('admin.users.index') }}" class="px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition-colors">Cancel</a>
                 <button type="submit" class="px-6 py-2.5 text-sm font-semibold text-white bg-emerald-500 hover:bg-emerald-600 rounded-xl transition-colors shadow-sm">
@@ -274,6 +300,10 @@ document.addEventListener('DOMContentLoaded', function () {
     const permBoxes = Array.from(document.querySelectorAll('input[name^="permissions["]'));
     const permGrid = document.getElementById('permissions-grid');
     const permNote = document.getElementById('superadmin-perm-note');
+    const stepUp = document.getElementById('superadmin-stepup');
+    const emailConfirm = document.getElementById('superadmin-email-confirm');
+    const activeToggle = document.querySelector('input[name="is_active"]');
+    const editingSuperadmin = @json(($user?->role ?? null) === 'superadmin');
     const original = permBoxes.map(cb => cb.checked);
 
     function syncPermissions() {
@@ -285,9 +315,29 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         if (permGrid) permGrid.classList.toggle('opacity-60', isSuper);
         if (permNote) permNote.classList.toggle('hidden', !isSuper);
+        syncStepUp();
+    }
+
+    function syncStepUp() {
+        if (!stepUp) return;
+        const creatingSuper = !editingSuperadmin && roleSelect.value === 'superadmin';
+        const editingSuper = editingSuperadmin || creatingSuper;
+        stepUp.classList.toggle('hidden', !editingSuper);
+        const passwordInput = document.getElementById('current_password');
+        if (passwordInput) passwordInput.required = editingSuper;
+
+        const demoting = editingSuperadmin && roleSelect.value !== 'superadmin';
+        const deactivating = editingSuperadmin && activeToggle && !activeToggle.checked;
+        const needsEmail = demoting || deactivating;
+        if (emailConfirm) {
+            emailConfirm.classList.toggle('hidden', !needsEmail);
+            const confirmInput = document.getElementById('superadmin_confirm');
+            if (confirmInput) confirmInput.required = needsEmail;
+        }
     }
 
     roleSelect.addEventListener('change', syncPermissions);
+    if (activeToggle) activeToggle.addEventListener('change', syncStepUp);
     syncPermissions();
 });
 </script>

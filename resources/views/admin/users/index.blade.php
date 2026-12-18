@@ -72,35 +72,16 @@
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-50 text-red-700 border border-red-200">Inactive</span>
                             @endif
                         </p>
-                        @if(!$u->isSuperadmin())
+                        @if($u->canBeManagedBy(Auth::user()))
                         <div class="flex flex-col gap-2 pt-1">
                             <a href="{{ route('admin.users.edit', $u) }}" class="inline-flex items-center min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Edit</a>
-                            <form method="POST" action="{{ route('admin.users.send-reset-link', $u) }}">
-                                @csrf
-                                <button type="submit" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Send reset link</button>
-                            </form>
+                            <button type="button" @click="openStepUp('reset', {{ json_encode(['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'is_superadmin' => $u->isSuperadmin()]) }})" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 rounded-lg">Send reset link</button>
                             @if($u->is_active)
-                            <form method="POST" action="{{ route('admin.users.update', $u) }}">
-                                @csrf
-                                @method('PUT')
-                                <input type="hidden" name="name" value="{{ $u->name }}">
-                                <input type="hidden" name="email" value="{{ $u->email }}">
-                                <input type="hidden" name="role" value="{{ $u->role }}">
-                                <input type="hidden" name="is_active" value="0">
-                                <button type="submit" onclick="return confirm('Deactivate this user?')" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-amber-700 bg-amber-50 rounded-lg">Deactivate</button>
-                            </form>
+                            <button type="button" @click="openStepUp('deactivate', {{ json_encode(['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'is_superadmin' => $u->isSuperadmin()]) }})" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-amber-700 bg-amber-50 rounded-lg">Deactivate</button>
                             @else
-                            <form method="POST" action="{{ route('admin.users.recover', $u) }}">
-                                @csrf
-                                @method('PUT')
-                                <button type="submit" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-emerald-700 bg-emerald-50 rounded-lg">Recover account</button>
-                            </form>
+                            <button type="button" @click="openStepUp('recover', {{ json_encode(['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'is_superadmin' => $u->isSuperadmin()]) }})" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-emerald-700 bg-emerald-50 rounded-lg">Recover account</button>
                             @endif
-                            <form method="POST" action="{{ route('admin.users.destroy', $u) }}" onsubmit="return confirm('Delete this user? This cannot be undone.')">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-red-700 bg-red-50 rounded-lg">Delete</button>
-                            </form>
+                            <button type="button" @click="openStepUp('delete', {{ json_encode(['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'is_superadmin' => $u->isSuperadmin()]) }})" class="w-full text-left min-h-[2.5rem] px-3 py-2 text-xs font-medium text-red-700 bg-red-50 rounded-lg">Delete</button>
                         </div>
                         @endif
                     </x-slot:details>
@@ -172,7 +153,7 @@
                             @endif
                         </td>
                         <td class="px-4 py-3 text-right">
-                            @if(!$u->isSuperadmin())
+                            @if($u->canBeManagedBy(Auth::user()))
                             <div class="relative" x-data="{ open: false }">
                                 <button @click="open = !open" @click.outside="open = false" class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">
                                     Actions <i data-lucide="chevron-down" class="w-3 h-3" :class="open && 'rotate-180'"></i>
@@ -182,41 +163,22 @@
                                     <a href="{{ route('admin.users.edit', $u) }}" class="flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
                                         <i data-lucide="pencil" class="w-4 h-4 text-gray-400"></i> Edit
                                     </a>
-                                    <form method="POST" action="{{ route('admin.users.send-reset-link', $u) }}" class="block">
-                                        @csrf
-                                        <button type="submit" class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-left">
-                                            <i data-lucide="key" class="w-4 h-4 text-gray-400"></i> Send Reset Link
-                                        </button>
-                                    </form>
+                                    <button type="button" @click="open = false; openStepUp('reset', {{ json_encode(['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'is_superadmin' => $u->isSuperadmin()]) }})" class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors text-left">
+                                        <i data-lucide="key" class="w-4 h-4 text-gray-400"></i> Send Reset Link
+                                    </button>
                                     @if($u->is_active)
-                                    <form method="POST" action="{{ route('admin.users.update', $u) }}" class="block">
-                                        @csrf
-                                        @method('PUT')
-                                        <input type="hidden" name="name" value="{{ $u->name }}">
-                                        <input type="hidden" name="email" value="{{ $u->email }}">
-                                        <input type="hidden" name="role" value="{{ $u->role }}">
-                                        <input type="hidden" name="is_active" value="0">
-                                        <button type="submit" onclick="return confirm('Deactivate this user?')" class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-amber-700 hover:bg-amber-50 transition-colors text-left">
-                                            <i data-lucide="pause-circle" class="w-4 h-4 text-amber-500"></i> Deactivate
-                                        </button>
-                                    </form>
+                                    <button type="button" @click="open = false; openStepUp('deactivate', {{ json_encode(['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'is_superadmin' => $u->isSuperadmin()]) }})" class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-amber-700 hover:bg-amber-50 transition-colors text-left">
+                                        <i data-lucide="pause-circle" class="w-4 h-4 text-amber-500"></i> Deactivate
+                                    </button>
                                     @else
-                                    <form method="POST" action="{{ route('admin.users.recover', $u) }}" class="block">
-                                        @csrf
-                                        @method('PUT')
-                                        <button type="submit" class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-emerald-700 hover:bg-emerald-50 transition-colors text-left">
-                                            <i data-lucide="check-circle" class="w-4 h-4 text-emerald-500"></i> Recover Account
-                                        </button>
-                                    </form>
+                                    <button type="button" @click="open = false; openStepUp('recover', {{ json_encode(['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'is_superadmin' => $u->isSuperadmin()]) }})" class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-emerald-700 hover:bg-emerald-50 transition-colors text-left">
+                                        <i data-lucide="check-circle" class="w-4 h-4 text-emerald-500"></i> Recover Account
+                                    </button>
                                     @endif
                                     <hr class="my-1 border-gray-100">
-                                    <form method="POST" action="{{ route('admin.users.destroy', $u) }}" onsubmit="return confirm('Delete this user? This cannot be undone.')">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-700 hover:bg-red-50 transition-colors text-left">
-                                            <i data-lucide="trash-2" class="w-4 h-4 text-red-400"></i> Delete
-                                        </button>
-                                    </form>
+                                    <button type="button" @click="open = false; openStepUp('delete', {{ json_encode(['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'is_superadmin' => $u->isSuperadmin()]) }})" class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-red-700 hover:bg-red-50 transition-colors text-left">
+                                        <i data-lucide="trash-2" class="w-4 h-4 text-red-400"></i> Delete
+                                    </button>
                                 </div>
                             </div>
                             @else
@@ -242,14 +204,57 @@
         </div>
         @endif
     </div>
+
+    <div x-show="stepUp.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" @keydown.escape.window="stepUp.open = false">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-5 space-y-4" @click.outside="stepUp.open = false">
+            <div>
+                <h3 class="text-lg font-semibold text-gray-900" style="font-family:'Poppins',sans-serif;" x-text="stepUpTitle()"></h3>
+                <p class="text-sm text-gray-500 mt-1" x-text="stepUp.user ? (stepUp.user.name + ' · ' + stepUp.user.email) : ''"></p>
+            </div>
+            <template x-if="stepUp.needsPassword">
+                <div class="space-y-3">
+                    <div class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800">
+                        This is a superadmin. Enter your password again. For delete or deactivate, also type their email. Delete also needs an authenticator or email OTP.
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Your password</label>
+                        <input type="password" x-model="stepUp.password" autocomplete="current-password" class="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none">
+                    </div>
+                    <div x-show="stepUp.needsEmail">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Type their email</label>
+                        <input type="text" x-model="stepUp.confirm" autocomplete="off" class="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none" :placeholder="stepUp.user ? stepUp.user.email : ''">
+                    </div>
+                    <div x-show="stepUp.needsOtp" class="space-y-2">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">One-time code</label>
+                        <input type="text" x-model="stepUp.otp" inputmode="numeric" autocomplete="one-time-code" class="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none" :placeholder="hasTotp ? 'Authenticator or email code' : 'Email code'">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-xs text-gray-500" x-text="hasTotp ? 'Use your authenticator app, or send an email code.' : 'Send an email code to yourself first.'"></p>
+                            <button type="button" @click="sendDeleteOtp()" :disabled="stepUp.otpSending" class="shrink-0 text-xs font-semibold text-emerald-600 hover:text-emerald-700 disabled:opacity-50" x-text="stepUp.otpSending ? 'Sending…' : (stepUp.otpSent ? 'Resend email code' : 'Send email code')"></button>
+                        </div>
+                        <p x-show="stepUp.otpInfo" class="text-xs text-emerald-700" x-text="stepUp.otpInfo"></p>
+                    </div>
+                </div>
+            </template>
+            <p x-show="stepUp.error" class="text-xs text-red-600" x-text="stepUp.error"></p>
+            <div class="flex justify-end gap-2 pt-1">
+                <button type="button" @click="stepUp.open = false" class="px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl">Cancel</button>
+                <button type="button" @click="submitStepUp()" class="px-4 py-2 text-sm font-semibold text-white bg-emerald-500 hover:bg-emerald-600 rounded-xl" x-text="stepUpSubmitLabel()"></button>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
 function bulkManager() {
+    const superadminIds = @json($users->where('role', 'superadmin')->pluck('id')->values());
+    const hasTotp = @json(auth()->user()->hasTwoFactorEnabled());
+
     return {
         selectedIds: [],
         allSelected: false,
+        hasTotp,
         csrfToken: document.querySelector('meta[name="csrf-token"]').content,
+        stepUp: { open: false, action: null, user: null, password: '', confirm: '', otp: '', error: '', otpInfo: '', otpSending: false, otpSent: false, needsPassword: false, needsEmail: false, needsOtp: false },
 
         toggleAll(e) {
             if (e.target.checked) {
@@ -261,12 +266,175 @@ function bulkManager() {
             }
         },
 
+        openStepUp(action, user) {
+            const needsPassword = !!user.is_superadmin;
+            const needsEmail = needsPassword && (action === 'delete' || action === 'deactivate');
+            const needsOtp = needsPassword && action === 'delete';
+            if (!needsPassword && !confirm(this.plainConfirmMessage(action, user))) {
+                return;
+            }
+            this.stepUp = {
+                open: needsPassword,
+                action,
+                user,
+                password: '',
+                confirm: '',
+                otp: '',
+                error: '',
+                otpInfo: '',
+                otpSending: false,
+                otpSent: false,
+                needsPassword,
+                needsEmail,
+                needsOtp,
+            };
+            if (!needsPassword) {
+                this.submitStepUp();
+            }
+        },
+
+        plainConfirmMessage(action, user) {
+            if (action === 'delete') return 'Delete ' + user.name + '? This cannot be undone.';
+            if (action === 'deactivate') return 'Deactivate ' + user.name + '?';
+            if (action === 'recover') return 'Recover ' + user.name + '?';
+            return 'Send a password reset link to ' + user.email + '?';
+        },
+
+        stepUpTitle() {
+            const labels = { delete: 'Delete user', deactivate: 'Deactivate user', recover: 'Recover account', reset: 'Send reset link' };
+            return labels[this.stepUp.action] || 'Confirm';
+        },
+
+        stepUpSubmitLabel() {
+            const labels = { delete: 'Delete', deactivate: 'Deactivate', recover: 'Recover', reset: 'Send link' };
+            return labels[this.stepUp.action] || 'Confirm';
+        },
+
+        async sendDeleteOtp() {
+            this.stepUp.error = '';
+            this.stepUp.otpSending = true;
+            try {
+                const res = await fetch('{{ route("admin.two-factor.send-delete-otp") }}', {
+                    method: 'POST',
+                    headers: {
+                        'X-CSRF-TOKEN': this.csrfToken,
+                        'Accept': 'application/json',
+                    },
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    this.stepUp.error = (data.errors && Object.values(data.errors).flat()[0]) || data.message || 'Could not send email code.';
+                    return;
+                }
+                this.stepUp.otpSent = true;
+                this.stepUp.otpInfo = data.message || 'Email code sent.';
+            } catch (e) {
+                this.stepUp.error = 'Could not send email code.';
+            } finally {
+                this.stepUp.otpSending = false;
+            }
+        },
+
+        submitStepUp() {
+            const action = this.stepUp.action;
+            const user = this.stepUp.user;
+            if (!action || !user) return;
+
+            if (this.stepUp.needsPassword && !this.stepUp.password) {
+                this.stepUp.error = 'Enter your password.';
+                return;
+            }
+            if (this.stepUp.needsEmail && this.stepUp.confirm.trim().toLowerCase() !== String(user.email).toLowerCase()) {
+                this.stepUp.error = 'Type the exact email to confirm.';
+                return;
+            }
+            if (this.stepUp.needsOtp && !String(this.stepUp.otp || '').trim()) {
+                this.stepUp.error = this.hasTotp ? 'Enter an authenticator or email code.' : 'Send and enter an email code.';
+                return;
+            }
+
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.style.display = 'none';
+
+            const add = (name, value) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value;
+                form.appendChild(input);
+            };
+
+            add('_token', this.csrfToken);
+            if (this.stepUp.needsPassword) add('current_password', this.stepUp.password);
+            if (this.stepUp.needsEmail) add('superadmin_confirm', this.stepUp.confirm.trim());
+            if (this.stepUp.needsOtp) add('otp', String(this.stepUp.otp).trim());
+
+            if (action === 'delete') {
+                form.action = '{{ url('admin/users') }}/' + user.id;
+                add('_method', 'DELETE');
+            } else if (action === 'deactivate') {
+                form.action = '{{ url('admin/users') }}/' + user.id;
+                add('_method', 'PUT');
+                add('name', user.name);
+                add('email', user.email);
+                add('role', user.role);
+                add('is_active', '0');
+            } else if (action === 'recover') {
+                form.action = '{{ url('admin/users') }}/' + user.id + '/recover';
+                add('_method', 'PUT');
+            } else if (action === 'reset') {
+                form.action = '{{ url('admin/users') }}/' + user.id + '/send-reset-link';
+            }
+
+            document.body.appendChild(form);
+            form.submit();
+        },
+
         async bulkAction(action) {
             const labels = { delete: 'Delete', activate: 'Activate', deactivate: 'Deactivate' };
-            const msg = action === 'delete'
-                ? 'Delete selected users? Superadmins and your own account will be skipped. This cannot be undone.'
-                : labels[action] + ' selected users?';
-            if (!confirm(msg)) return;
+            const touchesSuperadmin = this.selectedIds.some(id => superadminIds.map(String).includes(String(id)));
+            let currentPassword = '';
+            let superadminConfirm = '';
+            let otp = '';
+
+            if (touchesSuperadmin && (action === 'delete' || action === 'deactivate')) {
+                currentPassword = prompt('A superadmin is selected. Enter your password to continue:') || '';
+                if (!currentPassword) return;
+                superadminConfirm = prompt('Type MODIFY SUPERADMINS to confirm:') || '';
+                if (superadminConfirm.trim().toUpperCase() !== 'MODIFY SUPERADMINS') {
+                    alert('Confirmation phrase did not match.');
+                    return;
+                }
+                if (action === 'delete') {
+                    if (!this.hasTotp) {
+                        try {
+                            const sendRes = await fetch('{{ route("admin.two-factor.send-delete-otp") }}', {
+                                method: 'POST',
+                                headers: { 'X-CSRF-TOKEN': this.csrfToken, 'Accept': 'application/json' },
+                            });
+                            const sendData = await sendRes.json().catch(() => ({}));
+                            if (!sendRes.ok) {
+                                alert((sendData.errors && Object.values(sendData.errors).flat()[0]) || sendData.message || 'Could not send email code.');
+                                return;
+                            }
+                        } catch (e) {
+                            alert('Could not send email code.');
+                            return;
+                        }
+                    }
+                    otp = prompt(this.hasTotp
+                        ? 'Enter your authenticator code (or an email code if you requested one):'
+                        : 'Enter the email confirmation code that was just sent:') || '';
+                    if (!otp.trim()) return;
+                }
+            } else {
+                const msg = action === 'delete'
+                    ? 'Delete selected users? Your own account will be skipped. This cannot be undone.'
+                    : labels[action] + ' selected users?';
+                if (!confirm(msg)) return;
+            }
+
             try {
                 const res = await fetch('{{ route("admin.users.bulk") }}', {
                     method: 'POST',
@@ -275,13 +443,19 @@ function bulkManager() {
                         'X-CSRF-TOKEN': this.csrfToken,
                         'Accept': 'application/json',
                     },
-                    body: JSON.stringify({ action, ids: this.selectedIds }),
+                    body: JSON.stringify({
+                        action,
+                        ids: this.selectedIds,
+                        current_password: currentPassword || undefined,
+                        superadmin_confirm: superadminConfirm || undefined,
+                        otp: otp || undefined,
+                    }),
                 });
                 const data = await res.json();
                 if (data.success) {
                     window.location.reload();
                 } else {
-                    alert(data.message || 'An error occurred.');
+                    alert(data.message || (data.errors ? Object.values(data.errors).flat().join('\\n') : 'An error occurred.'));
                 }
             } catch (e) {
                 alert('An error occurred. Please try again.');

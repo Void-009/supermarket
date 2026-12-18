@@ -24,7 +24,7 @@ class User extends Authenticatable implements MustVerifyEmail
     ];
 
     protected $hidden = [
-        "password", "remember_token",
+        "password", "remember_token", "two_factor_secret", "two_factor_recovery_codes",
     ];
 
     protected function casts(): array
@@ -34,12 +34,42 @@ class User extends Authenticatable implements MustVerifyEmail
             "password" => "hashed",
             "is_active" => "boolean",
             "permissions" => "array",
+            "two_factor_secret" => "encrypted",
+            "two_factor_confirmed_at" => "datetime",
         ];
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return filled($this->two_factor_secret) && $this->two_factor_confirmed_at !== null;
     }
 
     public function isSuperadmin(): bool
     {
         return $this->role === "superadmin";
+    }
+
+    /**
+     * Whether this staff account can be edited, reset, deactivated, recovered,
+     * or deleted by the given actor. Superadmins may manage other superadmins;
+     * nobody may destroy their own account through these staff tools.
+     */
+    public function canBeManagedBy(User $actor): bool
+    {
+        if ($this->id === $actor->id) {
+            return false;
+        }
+
+        if ($this->isSuperadmin()) {
+            return $actor->isSuperadmin();
+        }
+
+        return $actor->isSuperadmin() || $actor->hasPermission('manage_users');
+    }
+
+    public function isLastActiveSuperadmin(): bool
+    {
+        return \App\Support\SuperadminStepUp::isLastActive($this);
     }
 
     public function isAdmin(): bool
