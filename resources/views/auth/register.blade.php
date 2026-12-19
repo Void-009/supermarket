@@ -10,6 +10,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
     <script src="{{ asset('js/lucide.min.js') }}"></script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if(!empty($turnstileSiteKey))
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    @endif
     <style>
         body { font-family: 'Inter', sans-serif; }
         .font-poppins { font-family: 'Poppins', sans-serif; }
@@ -89,6 +92,12 @@
                 {{-- Form --}}
                 <form method="POST" action="{{ route('register') }}" class="space-y-4">
                     @csrf
+
+                    {{-- Honeypot: real users never see or fill this field. --}}
+                    <div class="absolute -left-[9999px] h-0 w-0 overflow-hidden" aria-hidden="true">
+                        <label for="company_url">Company URL</label>
+                        <input type="text" id="company_url" name="company_url" value="" tabindex="-1" autocomplete="off">
+                    </div>
 
                     {{-- Full Name --}}
                     <div>
@@ -215,6 +224,32 @@
                             </button>
                         </div>
                     </div>
+
+                    @if(!empty($turnstileSiteKey))
+                    <div>
+                        <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}"></div>
+                        @error('challenge')
+                            <p class="text-red-500 text-sm mt-1.5">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    @else
+                    <div>
+                        <label for="challenge" class="block text-sm font-medium text-slate-700 mb-1.5">{{ __('messages.signup_challenge_label', ['question' => $challengeQuestion]) }}</label>
+                        <input
+                            type="number"
+                            id="challenge"
+                            name="challenge"
+                            value="{{ old('challenge') }}"
+                            required
+                            inputmode="numeric"
+                            class="block w-full px-4 py-3 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 bg-white transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                            placeholder="{{ __('messages.signup_challenge_placeholder') }}"
+                        >
+                        @error('challenge')
+                            <p class="text-red-500 text-sm mt-1.5">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    @endif
 
                     {{-- Terms Checkbox --}}
                     <div class="pt-1">

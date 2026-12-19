@@ -325,6 +325,8 @@ return [
     'great_deals_badge' => 'Great Deals',
     'join_customers' => 'Join thousands of happy customers.',
     'has_account' => 'Already have an account?',
+    'signup_challenge_label' => 'What is :question?',
+    'signup_challenge_placeholder' => 'Enter the answer',
 
     // CTA
     'ready_to_shop' => 'Ready to Start Shopping?',

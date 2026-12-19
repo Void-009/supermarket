@@ -15,3 +15,7 @@ Schedule::command('notifications:abandoned-carts --hours=2')
 Schedule::command('sync:cleanup --days=7')
     ->dailyAt('04:00')
     ->withoutOverlapping();
+
+Schedule::command('customers:purge-unverified --hours=24')
+    ->dailyAt('04:30')
+    ->withoutOverlapping();

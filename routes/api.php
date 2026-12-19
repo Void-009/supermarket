@@ -45,9 +45,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::get('/payment-options', [CatalogController::class, 'paymentOptions']);
 
     // ---- Auth ----
-    Route::post('/auth/register', [AuthController::class, 'register']);
-    Route::post('/auth/login', [AuthController::class, 'login']);
-    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword']);
+    Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:register');
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
 
     // ---- Authenticated storefront ----
     Route::middleware('auth:sanctum')->group(function () {

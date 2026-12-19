@@ -325,6 +325,8 @@ return [
     'great_deals_badge' => 'Farashi Mai Kyau',
     'join_customers' => 'Haɗu da dubban abokan cinikinmu masu farin ciki.',
     'has_account' => 'Kuna da asusu?',
+    'signup_challenge_label' => 'Nawa ne :question?',
+    'signup_challenge_placeholder' => 'Shigar da amsar',
 
     // CTA
     'ready_to_shop' => 'Kuna Shirye Don Yin Sayayya?',

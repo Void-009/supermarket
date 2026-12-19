@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\BankAccountController;
 use App\Http\Controllers\Admin\CategoryController;
 use App\Http\Controllers\Admin\ChatController as AdminChatController;
 use App\Http\Controllers\Admin\ComplaintController as AdminComplaintController;
+use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\HeroCollectionController;
 use App\Http\Controllers\Admin\DeliveryLocationController;
@@ -123,7 +124,7 @@ Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:login');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 Route::get('/register', [RegisterController::class, 'showRegistrationForm'])->name('register');
-Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:3,1');
+Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:register');
 
 // Email verification routes (must be logged in)
 Route::middleware('auth')->group(function () {
@@ -132,7 +133,7 @@ Route::middleware('auth')->group(function () {
         ->middleware(['signed', 'throttle:6,1'])
         ->name('verification.verify');
     Route::post('/email/resend', [EmailVerificationController::class, 'resend'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:3,10')
         ->name('verification.send');
 });
 
@@ -321,6 +322,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'admin'])-
         Route::get('/complaints/{complaint}', [AdminComplaintController::class, 'show'])->name('complaints.show');
         Route::put('/complaints/{complaint}/status', [AdminComplaintController::class, 'updateStatus'])->name('complaints.update-status');
         Route::post('/complaints/{complaint}/reply', [AdminComplaintController::class, 'reply'])->name('complaints.reply');
+    });
+
+    // Customers
+    Route::middleware('can:manage_users')->group(function () {
+        Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
+        Route::post('/customers/bulk', [CustomerController::class, 'bulk'])->name('customers.bulk');
+        Route::post('/customers/purge-unverified', [CustomerController::class, 'purgeUnverified'])->name('customers.purge-unverified');
+        Route::post('/customers/{customer}/deactivate', [CustomerController::class, 'deactivate'])->name('customers.deactivate');
+        Route::delete('/customers/{customer}', [CustomerController::class, 'destroy'])->name('customers.destroy');
     });
 
     // Users

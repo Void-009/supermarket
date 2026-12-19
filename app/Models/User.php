@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Log;
 use Laravel\Sanctum\HasApiTokens;
 use App\Models\PushSubscription;
 
@@ -97,7 +98,11 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function sendEmailVerificationNotification(): void
     {
-        $this->notify(new \App\Notifications\VerifyEmail);
+        try {
+            $this->notify(new \App\Notifications\VerifyEmail);
+        } catch (\Throwable $e) {
+            Log::warning('Failed to send verification email to '.$this->email.': '.$e->getMessage());
+        }
     }
 
     public function orders(): HasMany

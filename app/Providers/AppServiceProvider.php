@@ -47,6 +47,11 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('register', function (Request $request) {
+            return Limit::perHour((int) config('registration.per_ip_per_hour', 3))
+                ->by('register-route|'.$request->ip());
+        });
+
         Gate::define('manage_users', function ($user) {
             return $user->hasPermission('manage_users');
         });

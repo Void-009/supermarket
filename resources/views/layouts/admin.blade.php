@@ -19,6 +19,10 @@
         $adminSearchContext = 'users';
         $adminSearchPlaceholder = 'Search users...';
         $adminSearchUrl = route('admin.users.index');
+    } elseif (request()->routeIs('admin.customers.*')) {
+        $adminSearchContext = 'customers';
+        $adminSearchPlaceholder = 'Search customers...';
+        $adminSearchUrl = route('admin.customers.index');
     } elseif (request()->routeIs('admin.complaints.*')) {
         $adminSearchContext = 'complaints';
         $adminSearchPlaceholder = 'Search complaints...';
@@ -196,6 +200,9 @@
                 </a>
                 @endif
                 @if(Auth::user()->hasPermission('manage_users'))
+                <a href="{{ route('admin.customers.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.customers.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                    <i data-lucide="user-round" class="w-5 h-5"></i> Customers
+                </a>
                 <a href="{{ route('admin.users.index') }}" class="flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.users.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
                     <i data-lucide="users" class="w-5 h-5"></i> Users
                 </a>
@@ -300,6 +307,9 @@
                     </a>
                     @endif
                     @if(Auth::user()->hasPermission('manage_users'))
+                    <a href="{{ route('admin.customers.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.customers.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
+                        <i data-lucide="user-round" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Customers</span>
+                    </a>
                     <a href="{{ route('admin.users.index') }}" class="drawer-item flex items-center gap-3 px-4 py-2.5 text-sm font-medium rounded-xl transition-colors {{ request()->routeIs('admin.users.*') ? 'bg-emerald-500 text-white' : 'text-gray-400 hover:bg-white/10 hover:text-white' }}">
                         <i data-lucide="users" class="w-5 h-5 shrink-0"></i> <span class="drawer-label">Users</span>
                     </a>

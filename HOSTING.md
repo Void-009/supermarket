@@ -35,6 +35,10 @@ CACHE_STORE=database
 QUEUE_CONNECTION=database
 
 LOG_LEVEL=warning
+
+REGISTER_DAILY_LIMIT=50
+REGISTER_PER_IP_PER_HOUR=3
+TRUSTED_PROXIES=127.0.0.1,::1
 ```
 
 - **`SESSION_DRIVER` / `CACHE_STORE` / `QUEUE_CONNECTION` should ALL be `database`.**
@@ -197,7 +201,21 @@ Then restart the agent (dashboard → Restart Agent) and use **Test connection**
 > 1.2.0+ for this; restart it once after upgrading. `token_rotated_at` in
 > `config.json` records when the last renewal happened.
 
-## 12. Smoke test after deploying
+## 12. Signup protection after deploying
+
+The live store was being used to create fake accounts and burn the Brevo daily
+email cap. After uploading this code:
+
+1. Add the `REGISTER_*`, `TURNSTILE_*`, and `TRUSTED_PROXIES` values from
+   `.env.example` to the server `.env`.
+2. Run `php artisan config:clear && php artisan cache:clear`.
+3. In Brevo, delete the paused/queued emails so they do not send when the next
+   day's quota opens.
+4. Sign in as admin → **Customers** → **Delete unverified spam**.
+5. Optional but stronger: create a free Cloudflare Turnstile widget for
+   `mdelightsingerstores.com` and put the keys in `.env`.
+
+## 13. Smoke test after deploying
 
 1. Open `https://YOUR-DOMAIN.com` — storefront loads with styles (assets built).
 2. Login as an admin → `Admin → POS Sync` — page loads with the agent card.
@@ -208,7 +226,7 @@ Then restart the agent (dashboard → Restart Agent) and use **Test connection**
    time (confirms Reverb works).
 5. Watch resources: `htop` — MySQL should stay low with database queue.
 
-## 13. Realistic capacity (so you know what to expect)
+## 14. Realistic capacity (so you know what to expect)
 
 - **Cloud Professional / 4 vCPU + 8 GB RAM:** comfortably handles a few
   hundred concurrent shoppers plus the admin processing orders.

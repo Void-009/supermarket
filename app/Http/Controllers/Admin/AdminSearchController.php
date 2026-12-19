@@ -30,6 +30,7 @@ class AdminSearchController extends Controller
             'categories' => $this->categories($q, $user),
             'orders' => $this->orders($q, $user),
             'users' => $this->users($q, $user),
+            'customers' => $this->customers($q, $user),
             'complaints' => $this->complaints($q, $user),
             'delivery-locations' => $this->deliveryLocations($q, $user),
             'bank-accounts' => $this->bankAccounts($q, $user),
@@ -121,6 +122,28 @@ class AdminSearchController extends Controller
                 'name' => $u->name,
                 'subtitle' => $u->email ?? $u->role,
                 'url' => route('admin.users.index', ['search' => $u->name]),
+            ])
+            ->all();
+    }
+
+    private function customers(string $q, User $user): array
+    {
+        if (! $user->hasPermission('manage_users')) {
+            return [];
+        }
+
+        return User::where('role', 'customer')
+            ->where(function ($b) use ($q) {
+                $b->where('name', 'like', "%{$q}%")
+                    ->orWhere('email', 'like', "%{$q}%")
+                    ->orWhere('phone', 'like', "%{$q}%");
+            })
+            ->limit(8)
+            ->get()
+            ->map(fn ($u) => [
+                'name' => $u->name,
+                'subtitle' => $u->email,
+                'url' => route('admin.customers.index', ['search' => $u->email]),
             ])
             ->all();
     }
