@@ -26,6 +26,10 @@ class EmailVerificationController extends Controller
     {
         $user = User::findOrFail($request->route('id'));
 
+        if (! $request->user() || (int) $request->user()->id !== (int) $user->id) {
+            abort(403);
+        }
+
         if (! hash_equals((string) $request->route('hash'), sha1($user->getEmailForVerification()))) {
             abort(403);
         }

@@ -13,6 +13,15 @@ class SettingsController extends Controller
 {
     public function index(): JsonResponse
     {
+        $user = auth()->user();
+        abort_unless(
+            $user->hasPermission('manage_payment_settings')
+                || $user->hasPermission('manage_bank_accounts')
+                || $user->hasPermission('manage_delivery_locations'),
+            403,
+            'You do not have permission to view settings.'
+        );
+
         return response()->json([
             'success' => true,
             'payment' => PaymentSettings::getActive(),

@@ -313,6 +313,8 @@ class OrderController extends Controller
 
     public function verifyPayment(Request $request, Order $order)
     {
+        $this->authorizeOrderAccess($order);
+
         if ($order->payment_method !== 'bank_transfer') {
             abort(404);
         }
@@ -409,15 +411,22 @@ class OrderController extends Controller
             abort(404, 'No bank receipt uploaded for this order.');
         }
 
-        if (! Storage::disk('local')->exists($order->bank_receipt_path)) {
+        $path = str_replace('\\', '/', $order->bank_receipt_path);
+        if (! str_starts_with($path, 'receipts/') || str_contains($path, '..')) {
             abort(404, 'Bank receipt file not found.');
         }
 
-        return Storage::disk('local')->response($order->bank_receipt_path);
+        if (! Storage::disk('local')->exists($path)) {
+            abort(404, 'Bank receipt file not found.');
+        }
+
+        return Storage::disk('local')->response($path);
     }
 
     public function downloadReceipt(Order $order)
     {
+        $this->authorizeOrderAccess($order);
+
         $order->load(['items.item', 'payment']);
 
         $barcodeService = app(BarcodeService::class);
@@ -432,6 +441,8 @@ class OrderController extends Controller
 
     public function emailReceipt(Request $request, Order $order)
     {
+        $this->authorizeOrderAccess($order);
+
         if (! $order->customer_email) {
             return redirect()->back()->with('error', 'Customer has no email address on file.');
         }
@@ -459,7 +470,10 @@ class OrderController extends Controller
         $count = 0;
 
         foreach ($orders as $order) {
+            $this->authorizeOrderAccess($order);
+
             if ($validated['action'] === 'delete') {
+                abort_unless(auth()->user()->isAdmin(), 403, 'Only an admin can delete orders.');
                 $order->items()->delete();
                 $order->payment()->delete();
                 $order->delete();
@@ -545,6 +559,8 @@ class OrderController extends Controller
 
     public function confirmDeliveryFee(Request $request, Order $order)
     {
+        $this->authorizeOrderAccess($order);
+
         if ($order->delivery_method !== 'delivery') {
             return response()->json(['success' => false, 'message' => 'This order is not a delivery order.'], 422);
         }

@@ -62,7 +62,7 @@ class CartController extends Controller
     {
         $validated = $request->validate([
             'item_id' => 'required|exists:items,id',
-            'quantity' => 'required|integer|min:1',
+            'quantity' => 'required|integer|min:1|max:99',
             'client_add_id' => 'nullable|string|max:64',
         ]);
 
@@ -118,6 +118,13 @@ class CartController extends Controller
             ], 422);
         }
 
+        if (($existingQuantity + $validated['quantity']) > 99) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You can add at most 99 of this item.',
+            ], 422);
+        }
+
         if ($cartItem) {
             $cartItem->update(['quantity' => $cartItem->quantity + $validated['quantity']]);
         } else {
@@ -145,7 +152,7 @@ class CartController extends Controller
     {
         $validated = $request->validate([
             'item_id' => 'required|exists:cart_items,id',
-            'quantity' => 'required|integer|min:1',
+            'quantity' => 'required|integer|min:1|max:99',
         ]);
 
         $cartItem = CartItem::findOrFail($validated['item_id']);

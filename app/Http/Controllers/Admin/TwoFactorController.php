@@ -8,6 +8,7 @@ use App\Support\TotpAuthenticator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
 
 class TwoFactorController extends Controller
@@ -74,9 +75,18 @@ class TwoFactorController extends Controller
             'otp' => ['required', 'string'],
         ]);
 
+        $rateKey = 'two-factor-confirm:'.$user->id;
+        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+            return back()->withErrors(['otp' => 'Too many incorrect codes. Wait a few minutes and try again.']);
+        }
+
         if (! $totp->verify($secret, $data['otp'])) {
+            RateLimiter::hit($rateKey, 600);
+
             return back()->withErrors(['otp' => 'That authenticator code is invalid.'])->withInput();
         }
+
+        RateLimiter::clear($rateKey);
 
         $user->forceFill([
             'two_factor_secret' => $secret,
@@ -99,9 +109,18 @@ class TwoFactorController extends Controller
             'otp' => ['required', 'string'],
         ]);
 
+        $rateKey = 'two-factor-disable:'.$user->id;
+        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+            return back()->withErrors(['otp' => 'Too many incorrect codes. Wait a few minutes and try again.']);
+        }
+
         if (! $user->hasTwoFactorEnabled() || ! $totp->verify((string) $user->two_factor_secret, $data['otp'])) {
+            RateLimiter::hit($rateKey, 600);
+
             return back()->withErrors(['otp' => 'That authenticator code is invalid.'])->withInput();
         }
+
+        RateLimiter::clear($rateKey);
 
         $user->forceFill([
             'two_factor_secret' => null,

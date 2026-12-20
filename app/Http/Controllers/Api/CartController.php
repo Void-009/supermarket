@@ -47,7 +47,7 @@ class CartController extends Controller
     {
         $validated = $request->validate([
             'item_id' => 'required|exists:items,id',
-            'quantity' => 'required|integer|min:1',
+            'quantity' => 'required|integer|min:1|max:99',
         ]);
 
         $item = Item::findOrFail($validated['item_id']);
@@ -67,6 +67,13 @@ class CartController extends Controller
                 'message' => $max > 0
                     ? 'Insufficient stock. Only ' . $max . ' available.'
                     : 'Item is out of stock.',
+            ], 422);
+        }
+
+        if (($existingQuantity + $validated['quantity']) > 99) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You can add at most 99 of this item.',
             ], 422);
         }
 
@@ -94,7 +101,7 @@ class CartController extends Controller
         $this->authorizeCartAccess($request, $cartItem);
 
         $validated = $request->validate([
-            'quantity' => 'required|integer|min:1',
+            'quantity' => 'required|integer|min:1|max:99',
         ]);
 
         if (! $cartItem->item->isPurchasableOnline()) {

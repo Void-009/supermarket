@@ -19,11 +19,15 @@ class DashboardController extends Controller
         $totalItems = Item::count();
         $pendingOrders = Order::where('status', 'new')->count();
 
+        $canViewRevenue = $user->hasPermission('view_revenue');
+
         if ($user->isAgent()) {
             $totalOrders = Order::where('processed_by', $user->id)->count();
-            $totalRevenue = Payment::where('status', 'success')
-                ->whereHas('order', fn ($q) => $q->where('processed_by', $user->id))
-                ->sum('amount');
+            $totalRevenue = $canViewRevenue
+                ? Payment::where('status', 'success')
+                    ->whereHas('order', fn ($q) => $q->where('processed_by', $user->id))
+                    ->sum('amount')
+                : 0;
             $recentOrders = Order::with('items', 'processor')
                 ->where(fn ($q) => $q->where('processed_by', $user->id)->orWhere('status', 'new'))
                 ->latest()
@@ -31,21 +35,28 @@ class DashboardController extends Controller
                 ->get();
         } else {
             $totalOrders = Order::count();
-            $totalRevenue = Payment::where('status', 'success')->sum('amount');
+            $totalRevenue = $canViewRevenue
+                ? Payment::where('status', 'success')->sum('amount')
+                : 0;
             $recentOrders = Order::with('items', 'processor')->latest()->limit(10)->get();
         }
 
         $agentStatus = PosSyncAgentStatus::where('source', 'pos-agent')->first();
         $lastBatch = PosSyncBatch::latest()->first();
 
-        return response()->json([
+        $stats = [
+            'total_items' => $totalItems,
+            'total_orders' => $totalOrders,
+            'pending_orders' => $pendingOrders,
+        ];
+
+        if ($canViewRevenue) {
+            $stats['total_revenue'] = round((float) $totalRevenue, 2);
+        }
+
+        $payload = [
             'success' => true,
-            'stats' => [
-                'total_items' => $totalItems,
-                'total_orders' => $totalOrders,
-                'total_revenue' => round((float) $totalRevenue, 2),
-                'pending_orders' => $pendingOrders,
-            ],
+            'stats' => $stats,
             'recent_orders' => $recentOrders->map(fn (Order $order) => [
                 'id' => $order->id,
                 'customer_name' => $order->customer_name,
@@ -59,7 +70,10 @@ class DashboardController extends Controller
                 'items_count' => $order->items->sum('quantity'),
                 'created_at' => $order->created_at?->toISOString(),
             ])->values(),
-            'pos_sync' => [
+        ];
+
+        if ($user->hasPermission('view_sync')) {
+            $payload['pos_sync'] = [
                 'agent_online' => $agentStatus && $agentStatus->last_seen_at && $agentStatus->last_seen_at->gte(now()->subMinutes(2)),
                 'last_seen_at' => $agentStatus?->last_seen_at?->toIso8601String(),
                 'version' => $agentStatus?->version,
@@ -71,7 +85,9 @@ class DashboardController extends Controller
                     'failed_items' => $lastBatch->failed_items,
                     'created_at' => $lastBatch->created_at?->toIso8601String(),
                 ] : null,
-            ],
-        ]);
+            ];
+        }
+
+        return response()->json($payload);
     }
 }

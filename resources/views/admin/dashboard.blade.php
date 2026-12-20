@@ -21,6 +21,7 @@
             ->where('created_at', '>=', now()->subHours(24))
             ->count();
     @endphp
+    @if(Auth::user()->hasPermission('view_sync'))
     <div x-data="posAgentStatus()" x-init="init()" class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div class="flex items-center gap-3">
@@ -52,6 +53,7 @@
             </div>
         </div>
     </div>
+    @endif
 
     {{-- Stat Cards --}}
     <div class="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
@@ -140,6 +142,7 @@
 </div>
 
 <script>
+    @if(Auth::user()->hasPermission('view_sync'))
     function posAgentStatus() {
         return {
             online: @json($agentOnline),
@@ -176,6 +179,7 @@
             }
         };
     }
+    @endif
 
     function fitCardValues() {
         document.querySelectorAll('.fit-value').forEach(function (el) {
@@ -281,10 +285,12 @@
 
                 setText('total-orders-count', Number(data.total_orders).toLocaleString());
                 setText('pending-orders-count', Number(data.pending_orders).toLocaleString());
-                setText('total-revenue-amount', '₦' + Number(data.total_revenue).toLocaleString(undefined, {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                }));
+                if (data.total_revenue !== undefined) {
+                    setText('total-revenue-amount', '₦' + Number(data.total_revenue).toLocaleString(undefined, {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                    }));
+                }
                 render(data);
 
                 if (Number(data.latest_id) > latestId) {

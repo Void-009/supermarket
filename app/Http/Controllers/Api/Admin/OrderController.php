@@ -31,8 +31,15 @@ class OrderController extends Controller
         'cancelled' => 'new',
     ];
 
+    private function authorizeProcessOrders(): void
+    {
+        abort_unless(auth()->user()?->hasPermission('process_orders'), 403, 'You do not have permission to process orders.');
+    }
+
     private function authorizeOrderAccess(Order $order): void
     {
+        $this->authorizeProcessOrders();
+
         $user = auth()->user();
         if ($user->isAdmin()) {
             return;
@@ -48,6 +55,8 @@ class OrderController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $this->authorizeProcessOrders();
+
         $query = Order::with(['items', 'processor', 'payment']);
 
         $user = auth()->user();
@@ -263,6 +272,8 @@ class OrderController extends Controller
 
     public function verifyPayment(Request $request, Order $order): JsonResponse
     {
+        $this->authorizeOrderAccess($order);
+
         if ($order->payment_method !== 'bank_transfer') {
             return response()->json(['success' => false, 'message' => 'Not a bank transfer order.'], 404);
         }
@@ -316,6 +327,8 @@ class OrderController extends Controller
 
     public function confirmDeliveryFee(Request $request, Order $order): JsonResponse
     {
+        $this->authorizeOrderAccess($order);
+
         if ($order->delivery_method !== 'delivery') {
             return response()->json(['success' => false, 'message' => 'This order is not a delivery order.'], 422);
         }
@@ -410,6 +423,8 @@ class OrderController extends Controller
 
     public function bulk(Request $request): JsonResponse
     {
+        $this->authorizeProcessOrders();
+
         $validated = $request->validate([
             'action' => 'required|in:delete,cancel',
             'ids' => 'required|array|min:1',
@@ -420,7 +435,10 @@ class OrderController extends Controller
         $count = 0;
 
         foreach ($orders as $order) {
+            $this->authorizeOrderAccess($order);
+
             if ($validated['action'] === 'delete') {
+                abort_unless(auth()->user()->isAdmin(), 403, 'Only an admin can delete orders.');
                 $order->items()->delete();
                 $order->payment()->delete();
                 $order->delete();

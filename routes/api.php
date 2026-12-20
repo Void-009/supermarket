@@ -11,7 +11,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/user', function (Request $request) {
-    return $request->user();
+    $user = $request->user();
+
+    return response()->json([
+        'id' => $user->id,
+        'name' => $user->name,
+        'email' => $user->email,
+        'role' => $user->role,
+        'email_verified_at' => $user->email_verified_at?->toISOString(),
+    ]);
 })->middleware('auth:sanctum');
 
 Route::get('/pos/sync/ping', [PosSyncController::class, 'ping'])
@@ -57,22 +65,24 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('/auth/account', [AuthController::class, 'deleteAccount']);
 
         Route::get('/cart', [CartController::class, 'index']);
-        Route::post('/cart', [CartController::class, 'add']);
-        Route::patch('/cart/{cartItem}', [CartController::class, 'update']);
+        Route::post('/cart', [CartController::class, 'add'])->middleware('throttle:30,1');
+        Route::patch('/cart/{cartItem}', [CartController::class, 'update'])->middleware('throttle:30,1');
         Route::delete('/cart/{cartItem}', [CartController::class, 'remove']);
 
-        Route::get('/checkout', [CheckoutController::class, 'index']);
-        Route::post('/checkout', [CheckoutController::class, 'placeOrder']);
+        Route::middleware('verified')->group(function () {
+            Route::get('/checkout', [CheckoutController::class, 'index']);
+            Route::post('/checkout', [CheckoutController::class, 'placeOrder'])->middleware('throttle:10,1');
 
-        Route::get('/orders', [OrderController::class, 'index']);
-        Route::get('/orders/{order}', [OrderController::class, 'show']);
-        Route::post('/orders/{order}/complaints', [OrderController::class, 'storeComplaint']);
-        Route::get('/orders/{order}/complaints', [OrderController::class, 'complaints']);
-        Route::post('/complaints/{complaint}/replies', [OrderController::class, 'replyComplaint']);
+            Route::get('/orders', [OrderController::class, 'index']);
+            Route::get('/orders/{order}', [OrderController::class, 'show']);
+            Route::post('/orders/{order}/complaints', [OrderController::class, 'storeComplaint']);
+            Route::get('/orders/{order}/complaints', [OrderController::class, 'complaints']);
+            Route::post('/complaints/{complaint}/replies', [OrderController::class, 'replyComplaint']);
 
-        Route::get('/chat', [ChatController::class, 'active']);
-        Route::get('/chat/messages', [ChatController::class, 'messages']);
-        Route::post('/chat/send', [ChatController::class, 'send']);
+            Route::get('/chat', [ChatController::class, 'active']);
+            Route::get('/chat/messages', [ChatController::class, 'messages']);
+            Route::post('/chat/send', [ChatController::class, 'send'])->middleware('throttle:20,1');
+        });
 
         // ---- Admin API ----
         Route::middleware('api.admin')->prefix('admin')->name('admin.')->group(function () {

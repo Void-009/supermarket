@@ -34,6 +34,10 @@ class SearchController extends Controller
             return response()->json(["items" => [], "mode" => $mode, "total" => 0]);
         }
 
+        if (mb_strlen($query) > 80) {
+            return response()->json(["items" => [], "mode" => $mode, "total" => 0]);
+        }
+
         // A camera reading, a shelf number, or a till code (1070*2) resolves
         // to one item before any name search. pos_item_id is preferred over the
         // internal id, because 1070 is the number printed on the label.

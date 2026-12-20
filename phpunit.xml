@@ -35,5 +35,7 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="REGISTER_PER_IP_PER_HOUR" value="50"/>
         <env name="REGISTER_DAILY_LIMIT" value="50"/>
+        <env name="TURNSTILE_SITE_KEY" value=""/>
+        <env name="TURNSTILE_SECRET_KEY" value=""/>
     </php>
 </phpunit>

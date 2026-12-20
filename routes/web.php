@@ -69,19 +69,19 @@ Route::get('/shop/{slug}', [ShopController::class, 'show'])->name('shop.show');
 // Cart routes
 Route::get('/csrf-token', fn () => response()->json(['token' => csrf_token()]))->name('csrf.token');
 Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
-Route::post('/cart/add', [CartController::class, 'add'])->name('cart.add');
-Route::put('/cart/update', [CartController::class, 'update'])->name('cart.update');
+Route::post('/cart/add', [CartController::class, 'add'])->name('cart.add')->middleware('throttle:30,1');
+Route::put('/cart/update', [CartController::class, 'update'])->name('cart.update')->middleware('throttle:30,1');
 Route::delete('/cart/remove/{id}', [CartController::class, 'remove'])->name('cart.remove');
 Route::get('/cart/count', [CartController::class, 'count'])->name('cart.count');
 Route::get('/cart/items', [CartController::class, 'items'])->name('cart.items');
 
 // Checkout routes
 Route::get('/checkout', [CheckoutController::class, 'index'])->name('checkout.index');
-Route::post('/checkout/place-order', [CheckoutController::class, 'placeOrder'])->name('checkout.place');
+Route::post('/checkout/place-order', [CheckoutController::class, 'placeOrder'])->name('checkout.place')->middleware('throttle:8,1');
 Route::get('/order/{id}/confirmation', [CheckoutController::class, 'confirmation'])->name('order.confirm');
 
 // Favorite routes (authenticated users)
-Route::post('/favorites/{item}/toggle', [FavoriteController::class, 'toggle'])->name('favorites.toggle')->middleware('auth');
+Route::post('/favorites/{item}/toggle', [FavoriteController::class, 'toggle'])->name('favorites.toggle')->middleware(['auth', 'throttle:30,1']);
 
 // Delivery locations API (public for checkout)
 Route::get('/api/delivery-locations', [DeliveryLocationController::class, 'activeLocations'])->name('api.delivery-locations');
@@ -108,7 +108,7 @@ Route::middleware(['auth', 'throttle:10,1'])->prefix('push')->name('push.')->gro
 Route::get('/push/public-key', [PushSubscriptionController::class, 'publicKey'])->name('push.public-key');
 
 // Payment init routes (require an authenticated, verified customer account)
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', 'verified', 'throttle:10,1'])->group(function () {
     Route::get('/payment/paystack/{order}', [PaymentController::class, 'initPaystack'])->name('payment.paystack.init');
     Route::get('/payment/flutterwave/{order}', [PaymentController::class, 'initFlutterwave'])->name('payment.flutterwave.init');
 });
@@ -341,7 +341,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'admin'])-
         Route::post('/users', [UserController::class, 'store'])->name('users.store');
         Route::get('/users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
         Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
-        Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+        Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy')->middleware('throttle:10,1');
         Route::post('/users/{user}/send-reset-link', [UserController::class, 'sendPasswordReset'])->name('users.send-reset-link');
         Route::put('/users/{user}/recover', [UserController::class, 'recover'])->name('users.recover');
     });
@@ -370,7 +370,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'active', 'admin'])-
 });
 
 // Customer routes (authenticated users)
-Route::prefix('my')->name('customer.')->middleware(['auth', 'active'])->group(function () {
+Route::prefix('my')->name('customer.')->middleware(['auth', 'active', 'verified'])->group(function () {
     Route::get('/orders', [CustomerOrderController::class, 'index'])->name('orders');
     Route::get('/orders/{order}', [CustomerOrderController::class, 'show'])->name('orders.show');
     Route::get('/orders/{order}/edit', [CustomerOrderController::class, 'edit'])->name('orders.edit');
@@ -381,8 +381,8 @@ Route::prefix('my')->name('customer.')->middleware(['auth', 'active'])->group(fu
 });
 
 // Customer chat (authenticated)
-Route::middleware('auth')->prefix('chat')->name('chat.')->group(function () {
-    Route::post('/send', [ChatController::class, 'send'])->name('send');
+Route::middleware(['auth', 'active', 'verified'])->prefix('chat')->name('chat.')->group(function () {
+    Route::post('/send', [ChatController::class, 'send'])->name('send')->middleware('throttle:20,1');
     Route::get('/messages', [ChatController::class, 'messages'])->name('messages');
     Route::get('/active', [ChatController::class, 'activeChat'])->name('active');
 });

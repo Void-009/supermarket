@@ -98,6 +98,13 @@ class CheckoutController extends Controller
                 ], 422);
             }
 
+            if ($cartItem->quantity > 99) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "You can order at most 99 of '{$cartItem->item->name}'.",
+                ], 422);
+            }
+
             $max = $cartItem->item->maxPurchasableQuantity();
             if ($max !== null && $cartItem->quantity > $max) {
                 return response()->json([

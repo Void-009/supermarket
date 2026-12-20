@@ -35,6 +35,7 @@ class ReceiptRenderingTest extends TestCase
             'role' => 'customer',
             'is_active' => true,
         ]);
+        $customer->markEmailAsVerified();
 
         $category = Category::firstOrCreate(['slug' => 'drinks'], ['name' => 'Drinks', 'is_active' => true]);
 

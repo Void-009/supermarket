@@ -227,7 +227,7 @@
 
                     @if(!empty($turnstileSiteKey))
                     <div>
-                        <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}"></div>
+                        <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}" data-action="signup"></div>
                         @error('challenge')
                             <p class="text-red-500 text-sm mt-1.5">{{ $message }}</p>
                         @enderror

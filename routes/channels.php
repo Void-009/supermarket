@@ -9,13 +9,17 @@ Broadcast::channel('App.Models.User.{id}', function ($user, $id) {
 
 Broadcast::channel('chat.{chatId}', function ($user, $chatId) {
     $chat = Chat::find($chatId);
-    return $chat && ($user->id === $chat->customer_id || $user->id === $chat->admin_id);
+
+    return $chat && (
+        (int) $user->id === (int) $chat->customer_id
+        || ($user->isAdminOrAgent() && $user->hasPermission('manage_chat'))
+    );
 });
 
 Broadcast::channel('admin.chats', function ($user) {
-    return in_array($user->role, ['superadmin', 'admin', 'agent']);
+    return $user->isAdminOrAgent() && $user->hasPermission('manage_chat');
 });
 
 Broadcast::channel('admin.orders', function ($user) {
-    return in_array($user->role, ['superadmin', 'admin', 'agent']);
+    return $user->isAdminOrAgent() && $user->hasPermission('process_orders');
 });

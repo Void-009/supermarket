@@ -35,15 +35,20 @@ class DashboardController extends Controller
         $recentOrders = $stats['recentOrders'];
         $recentHtml = view('admin.partials.recent-orders-rows', compact('recentOrders'))->render();
 
-        return response()->json([
+        $payload = [
             'total_orders' => $stats['totalOrders'],
             'pending_orders' => $stats['pendingOrders'],
-            'total_revenue' => (float) $stats['totalRevenue'],
             'latest_id' => (int) (Order::max('id') ?? 0),
             'recent_ids' => $recentOrders->pluck('id')->values(),
             'recent_html' => $recentHtml,
             'recent_version' => md5($recentHtml),
-        ]);
+        ];
+
+        if (auth()->user()->hasPermission('view_revenue')) {
+            $payload['total_revenue'] = (float) $stats['totalRevenue'];
+        }
+
+        return response()->json($payload);
     }
 
     private function stats($user): array
@@ -51,15 +56,19 @@ class DashboardController extends Controller
         if ($user->isAgent()) {
             $totalItems = Item::count();
             $totalOrders = Order::where('processed_by', $user->id)->count();
-            $totalRevenue = Payment::where('status', 'success')
-                ->whereHas('order', fn($q) => $q->where('processed_by', $user->id))
-                ->sum('amount');
+            $totalRevenue = $user->hasPermission('view_revenue')
+                ? Payment::where('status', 'success')
+                    ->whereHas('order', fn($q) => $q->where('processed_by', $user->id))
+                    ->sum('amount')
+                : 0;
             $pendingOrders = Order::where('status', 'new')->count();
             $recentOrders = Order::with('items', 'processor')->latest()->limit(10)->get();
         } else {
             $totalItems = Item::count();
             $totalOrders = Order::count();
-            $totalRevenue = Payment::where('status', 'success')->sum('amount');
+            $totalRevenue = $user->hasPermission('view_revenue')
+                ? Payment::where('status', 'success')->sum('amount')
+                : 0;
             $pendingOrders = Order::where('status', 'new')->count();
             $recentOrders = Order::with('items', 'processor')->latest()->limit(10)->get();
         }

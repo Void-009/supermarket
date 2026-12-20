@@ -19,6 +19,7 @@ class LoginController extends Controller
             'email' => 'required|email',
             'password' => 'required',
         ]);
+        $credentials['email'] = strtolower($credentials['email']);
 
         if (Auth::attempt($credentials)) {
             $request->session()->regenerate();

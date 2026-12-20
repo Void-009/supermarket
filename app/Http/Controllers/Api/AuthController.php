@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
+
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -131,7 +132,7 @@ class AuthController extends Controller
             'phone' => 'nullable|string|max:20',
             'address' => 'nullable|string|max:500',
             'current_password' => 'nullable|required_with:new_password|string',
-            'new_password' => 'nullable|string|min:8',
+            'new_password' => ['nullable', 'string', PasswordRule::defaults()],
         ]);
 
         if ($request->filled('current_password')) {
@@ -211,13 +212,11 @@ class AuthController extends Controller
             'email' => 'required|email',
         ]);
 
-        $status = Password::sendResetLink(['email' => Str::lower($validated['email'])]);
+        Password::sendResetLink(['email' => Str::lower($validated['email'])]);
 
         return response()->json([
-            'success' => $status === Password::RESET_LINK_SENT,
-            'message' => $status === Password::RESET_LINK_SENT
-                ? 'Password reset link sent to your email.'
-                : 'Unable to send password reset link. Please try again.',
+            'success' => true,
+            'message' => 'If that email is registered, a password reset link has been sent.',
         ]);
     }
 

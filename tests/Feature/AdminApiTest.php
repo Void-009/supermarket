@@ -365,7 +365,7 @@ class AdminApiTest extends TestCase
             'password' => bcrypt('Password123'),
             'role' => 'admin',
             'is_active' => true,
-            'permissions' => ['restore_cancelled_orders' => true],
+            'permissions' => ['process_orders' => true, 'restore_cancelled_orders' => true],
         ]);
         $withPermission->markEmailAsVerified();
 
@@ -425,6 +425,7 @@ class AdminApiTest extends TestCase
             'password' => bcrypt('Password123'),
             'role' => 'agent',
             'is_active' => true,
+            'permissions' => ['process_orders' => true],
         ]);
 
         $customer = User::create([

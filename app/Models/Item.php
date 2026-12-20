@@ -239,11 +239,12 @@ class Item extends Model
 
         $parentQuantity = max(0, (int) $parent->quantity);
 
-        if ($this->packSize() <= 1) {
+        // A half-bundle or single piece is stocked in the parent's unit, so
+        // dividing by the POS pack size would wrongly empty the shelf.
+        if ($this->isSmallerUnitThanParent() || $this->packSize() <= 1) {
             return $parentQuantity;
         }
 
-        // Always trust Quantity Unit Quantity. Do not apply the "smaller unit" price exception.
         return intdiv($parentQuantity, $this->packSize());
     }
 

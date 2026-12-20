@@ -258,14 +258,14 @@
 
             <div id="superadmin-stepup" class="hidden border-t border-gray-100 pt-6 space-y-4">
                 <div class="p-4 bg-amber-50 border border-amber-200 rounded-xl">
-                    <p class="text-sm font-semibold text-amber-900">Confirm with your password</p>
-                    <p class="text-xs text-amber-800 mt-1">Changing a superadmin needs a second check, so a stolen session cannot wipe the owners.</p>
+                    <p class="text-sm font-semibold text-amber-900">Confirm with your login password</p>
+                    <p class="text-xs text-amber-800 mt-1">You are signed in as <strong>{{ auth()->user()->email }}</strong>. Enter that account's password. The Password field above is only for changing this user's password.</p>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Your password <span class="text-red-500">*</span></label>
-                    <input type="password" name="current_password" id="current_password" autocomplete="current-password"
+                    <label class="block text-sm font-medium text-gray-700 mb-1.5">Password for {{ auth()->user()->email }} <span class="text-red-500">*</span></label>
+                    <input type="password" name="current_password" id="current_password" autocomplete="off"
                         class="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-colors"
-                        placeholder="Enter your own login password">
+                        placeholder="Login password for {{ auth()->user()->email }}">
                     @error('current_password')
                         <p class="text-xs text-red-500 mt-1">{{ $message }}</p>
                     @enderror

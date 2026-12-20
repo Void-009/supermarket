@@ -4,6 +4,8 @@ namespace App\Support;
 
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -29,11 +31,22 @@ class SuperadminStepUp
     public static function requirePassword(Request $request): void
     {
         $request->validate([
-            'current_password' => ['required', 'current_password'],
+            'current_password' => ['required', 'string'],
         ], [
-            'current_password.required' => 'Enter your own password to continue.',
-            'current_password.current_password' => 'That password is wrong.',
+            'current_password.required' => 'Enter the login password for the account you are signed in with.',
         ]);
+
+        $actor = $request->user();
+        $fresh = $actor ? User::query()->find($actor->getAuthIdentifier()) : null;
+        $plain = (string) $request->input('current_password');
+
+        if (! $fresh || ! Hash::check($plain, $fresh->getAuthPassword())) {
+            $email = $fresh?->email ?? 'your account';
+
+            throw ValidationException::withMessages([
+                'current_password' => 'That is not the login password for '.$email.'. Enter the password for the account you are signed in with.',
+            ]);
+        }
     }
 
     public static function requirePasswordAndTargetEmail(Request $request, User $target): void
@@ -86,17 +99,30 @@ class SuperadminStepUp
         ]);
 
         $otp = (string) $request->input('otp');
+        $rateKey = 'superadmin-delete-otp:'.$actor->id;
+
+        if (RateLimiter::tooManyAttempts($rateKey, 5)) {
+            throw ValidationException::withMessages([
+                'otp' => 'Too many incorrect codes. Wait a few minutes and try again.',
+            ]);
+        }
 
         if ($actor->hasTwoFactorEnabled()) {
             $secret = $actor->two_factor_secret;
             if (is_string($secret) && $secret !== '' && (new TotpAuthenticator)->verify($secret, $otp)) {
+                RateLimiter::clear($rateKey);
+
                 return;
             }
         }
 
         if (SuperadminDeleteOtp::verify($actor, $otp)) {
+            RateLimiter::clear($rateKey);
+
             return;
         }
+
+        RateLimiter::hit($rateKey, 600);
 
         throw ValidationException::withMessages([
             'otp' => $actor->hasTwoFactorEnabled()

@@ -61,6 +61,14 @@ class CheckoutController extends Controller
 
     public function placeOrder(Request $request)
     {
+        if (Auth::check() && ! Auth::user()->hasVerifiedEmail()) {
+            if ($request->expectsJson() || $request->ajax() || $request->header('X-Requested-With') === 'XMLHttpRequest') {
+                return response()->json(['success' => false, 'message' => 'Please verify your email before placing an order.'], 403);
+            }
+
+            return redirect()->route('verification.notice');
+        }
+
         $showFeeSelector = DeliverySetting::showDeliveryFeeSelector();
 
         $rules = [
@@ -248,6 +256,10 @@ class CheckoutController extends Controller
 
             if (! $item->isPurchasableOnline()) {
                 return "Item '{$item->name}' is no longer available. Please remove it from your cart.";
+            }
+
+            if ($cartItem->quantity > 99) {
+                return "You can order at most 99 of '{$item->name}'. Please update your cart.";
             }
 
             $max = $item->maxPurchasableQuantity();

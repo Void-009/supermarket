@@ -42,13 +42,17 @@ class CustomerOrderEditingTest extends TestCase
 
     private function makeCustomer(): User
     {
-        return User::create([
+        $user = User::create([
             'name' => 'Customer',
             'email' => 'customer@test.com',
             'password' => bcrypt('Password123'),
             'role' => 'customer',
             'is_active' => true,
         ]);
+
+        $user->markEmailAsVerified();
+
+        return $user;
     }
 
     private function makeOrder(User $user, array $attributes = [], array $lines = []): Order
@@ -138,6 +142,7 @@ class CustomerOrderEditingTest extends TestCase
             'role' => 'customer',
             'is_active' => true,
         ]);
+        $intruder->markEmailAsVerified();
 
         $order = $this->makeOrder($owner);
 

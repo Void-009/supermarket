@@ -11,6 +11,8 @@ class PosSyncController extends Controller
 {
     public function status(): JsonResponse
     {
+        abort_unless(auth()->user()->hasPermission('view_sync'), 403, 'You do not have permission to view sync.');
+
         $agentStatus = PosSyncAgentStatus::where('source', 'pos-agent')->first();
         $lastBatch = PosSyncBatch::latest()->first();
         $failedBatches24h = PosSyncBatch::where('status', 'failed')
