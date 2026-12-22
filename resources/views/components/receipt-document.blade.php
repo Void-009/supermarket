@@ -237,6 +237,14 @@
                                     <br><span style="color: #94a3b8;">{{ $order->customer_phone }}</span>
                                 </td>
                             </tr>
+                            @if ($order->processor)
+                                <tr>
+                                    <td colspan="2" style="padding-top: 12px; font-size: 12px; color: #64748b; line-height: 21px;">
+                                        <span style="display: block; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #94a3b8;">Processed by</span>
+                                        <strong style="color: #0f172a;">{{ $order->processor->name }}</strong>
+                                    </td>
+                                </tr>
+                            @endif
                         </table>
                     </td>
                 </tr>

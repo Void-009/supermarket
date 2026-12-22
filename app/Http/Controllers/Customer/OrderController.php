@@ -20,7 +20,7 @@ class OrderController extends Controller
 {
     public function index()
     {
-        $orders = Order::with(['items.item', 'deliveryLocation'])
+        $orders = Order::with(['items.item', 'deliveryLocation', 'processor'])
             ->where('user_id', Auth::id())
             ->latest()
             ->paginate(15);
@@ -32,7 +32,7 @@ class OrderController extends Controller
     {
         $this->authorizeOwnership($order);
 
-        $order->load(['items.item', 'payment', 'deliveryLocation', 'complaints']);
+        $order->load(['items.item', 'payment', 'deliveryLocation', 'complaints', 'processor']);
 
         $statusSteps = ['new', 'processing', 'paid', 'shipped', 'delivered'];
         $currentIndex = array_search($order->status, $statusSteps);

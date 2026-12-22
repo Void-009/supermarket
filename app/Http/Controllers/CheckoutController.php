@@ -231,7 +231,7 @@ class CheckoutController extends Controller
 
     public function confirmation($id)
     {
-        $order = Order::with(['items.item', 'payment', 'deliveryLocation'])->findOrFail($id);
+        $order = Order::with(['items.item', 'payment', 'deliveryLocation', 'processor'])->findOrFail($id);
 
         $isOwner = Auth::check() && $order->user_id === Auth::id();
         $isGuestOrder = in_array($order->id, session('guest_orders', []));

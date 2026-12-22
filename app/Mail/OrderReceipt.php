@@ -28,6 +28,7 @@ class OrderReceipt extends Mailable
         if ($this->barcodeString !== null) {
             return;
         }
+        $this->order->loadMissing(['items.item', 'processor']);
         $barcodeService = app(BarcodeService::class);
         $this->barcodeString = $barcodeService->generateBarcodeString($this->order);
         $barcodeImage = $barcodeService->generateQrCodeImage($this->order);

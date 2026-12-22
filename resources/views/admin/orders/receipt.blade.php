@@ -86,6 +86,9 @@
         @if($order->delivery_method === 'delivery')
         <tr><td class="l">Address:</td><td class="v">{{ $order->delivery_address }}</td></tr>
         @endif
+        @if($order->processor)
+        <tr><td class="l">Staff:</td><td class="v">{{ $order->processor->name }}</td></tr>
+        @endif
     </table>
 
     <div class="hr2"></div>

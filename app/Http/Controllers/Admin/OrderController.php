@@ -366,7 +366,7 @@ class OrderController extends Controller
     {
         $this->authorizeOrderAccess($order);
 
-        $order->load(['items.item', 'payment']);
+        $order->load(['items.item', 'payment', 'processor']);
 
         $barcodeService = app(BarcodeService::class);
         $barcodeString = $barcodeService->generateBarcodeString($order);
@@ -425,7 +425,7 @@ class OrderController extends Controller
     {
         $this->authorizeOrderAccess($order);
 
-        $order->load(['items.item', 'payment']);
+        $order->load(['items.item', 'payment', 'processor']);
 
         $barcodeService = app(BarcodeService::class);
         $barcodeString = $barcodeService->generateBarcodeString($order);

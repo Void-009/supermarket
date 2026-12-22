@@ -174,6 +174,62 @@ class ReceiptRenderingTest extends TestCase
         $this->assertStringContainsString('size: 80mm auto', $thermal);
         $this->assertStringContainsString('width: 70mm', $thermal);
         $this->assertStringContainsString('window.print()', $thermal);
+        $this->assertStringNotContainsString('Staff:', $thermal);
+    }
+
+    public function test_processed_order_receipts_show_the_staff_name()
+    {
+        $staff = User::create([
+            'name' => 'Amina Yusuf',
+            'email' => 'staff-' . uniqid() . '@test.com',
+            'password' => bcrypt('Password123'),
+            'role' => 'superadmin',
+            'permissions' => ['process_orders' => true],
+            'is_active' => true,
+        ]);
+
+        $order = $this->makeOrder([
+            'status' => 'processing',
+            'processed_by' => $staff->id,
+            'processed_at' => now(),
+        ])->load('processor');
+
+        $thermal = view('admin.orders.receipt', [
+            'order' => $order,
+            'barcodeString' => 'BSALE:1,200,2',
+            'barcodeBase64' => 'x',
+        ])->render();
+
+        $this->assertStringContainsString('Staff:', $thermal);
+        $this->assertStringContainsString('Amina Yusuf', $thermal);
+
+        $customer = view('components.receipt-content', ['order' => $order, 'barcode' => false])->render();
+        $this->assertStringContainsString('Processed by', $customer);
+        $this->assertStringContainsString('Amina Yusuf', $customer);
+
+        $emailed = (new OrderReceipt($order))->render();
+        $this->assertStringContainsString('Processed by', $emailed);
+        $this->assertStringContainsString('Amina Yusuf', $emailed);
+
+        $this->actingAs($staff)
+            ->get(route('admin.orders.receipt', $order))
+            ->assertOk()
+            ->assertSee('Staff:')
+            ->assertSee('Amina Yusuf');
+
+        $this->actingAs($order->user)
+            ->get(route('customer.orders.show', $order))
+            ->assertOk()
+            ->assertSee('Processed by')
+            ->assertSee('Amina Yusuf');
+    }
+
+    public function test_unprocessed_order_receipts_omit_the_staff_name()
+    {
+        $order = $this->makeOrder();
+
+        $customer = view('components.receipt-content', ['order' => $order, 'barcode' => false])->render();
+        $this->assertStringNotContainsString('Processed by', $customer);
     }
 
     public function test_receipt_mailable_attaches_the_online_confirmation()
