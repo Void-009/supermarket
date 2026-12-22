@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\CategoryImage;
+use App\Support\PublicImage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -147,6 +148,7 @@ class CategoryController extends Controller
         ]);
 
         $path = $request->file('image')->store('categories', 'public');
+        PublicImage::warm($path, [480, 640]);
 
         $isPrimary = $category->images()->count() === 0;
 

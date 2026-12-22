@@ -22,7 +22,7 @@
                 <a href="{{ route('shop.show', $item->slug) }}" class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow">
                     <span class="block h-36 bg-emerald-50">
                         @if($item->image_url)
-                            <img src="{{ asset('storage/'.$item->image_url) }}" alt="" class="w-full h-full object-cover">
+                            <img src="{{ \App\Support\PublicImage::url($item->image_url, 320) }}" alt="" loading="lazy" decoding="async" class="w-full h-full object-cover">
                         @endif
                     </span>
                     <span class="block p-3">

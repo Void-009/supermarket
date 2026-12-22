@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mdelight-v9';
+const CACHE_NAME = 'mdelight-v10';
 
 // Base path derived from where the service worker is served
 const BASE_PATH = self.registration.scope;
@@ -70,6 +70,15 @@ self.addEventListener('fetch', function (event) {
 
     if (url.origin !== self.location.origin) return;
 
+    var path = relativePath(url);
+
+    // Photos stay on the phone after the first download. Product and category
+    // images used to be skipped, so every visit paid for them again.
+    if (path.startsWith('/storage/')) {
+        event.respondWith(cacheFirst(request));
+        return;
+    }
+
     // Skip excluded dynamic routes unless it's a static file or navigate request
     if (isExcluded(url, request)) return;
 
@@ -101,10 +110,28 @@ function isExcluded(url, request) {
         path.startsWith('/cart/') ||
         path === '/checkout' ||
         path.startsWith('/checkout/') ||
-        path.startsWith('/storage/') ||
         /\.json$/i.test(path) ||
         (request.headers.get('Accept') || '').indexOf('application/json') !== -1
     );
+}
+
+function cacheFirst(request) {
+    return caches.match(request).then(function (cached) {
+        if (cached) return cached;
+        return fetch(request).then(function (response) {
+            if (response.ok) {
+                var cloned = response.clone();
+                caches.open(CACHE_NAME).then(function (cache) {
+                    cache.put(request, cloned);
+                });
+            }
+            return response;
+        }).catch(function () {
+            return caches.match(request).then(function (fallback) {
+                return fallback || Response.error();
+            });
+        });
+    });
 }
 
 function networkFirst(request, offlineFallback) {

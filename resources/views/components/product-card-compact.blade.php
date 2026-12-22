@@ -55,7 +55,7 @@
 <div x-data="{}" class="group block bg-white rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 overflow-hidden border border-gray-100 hover:border-emerald-200 cursor-pointer w-40 sm:w-44 shrink-0 min-w-0" data-item='{{ $itemData }}' @click="window.openQuickView($el)" @keydown.enter="window.openQuickView($el)" role="button" tabindex="0">
     <div class="relative aspect-square bg-gray-50 overflow-hidden">
         @if($item->image_url)
-            <img src="{{ asset('storage/' . $item->image_url) }}" alt="{{ $item->name }}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
+            <img src="{{ \App\Support\PublicImage::url($item->image_url, 320) }}" alt="{{ $item->name }}" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500">
         @else
             <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-emerald-50 to-emerald-100">
                 <span class="text-3xl">🛒</span>

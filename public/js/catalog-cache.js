@@ -20,8 +20,6 @@
     var syncing = false;
     var flushing = null;
 
-    if (window.caches) caches.delete('mdelight-images');
-
     function openDb() {
         return new Promise(function (resolve, reject) {
             if (!window.indexedDB) {

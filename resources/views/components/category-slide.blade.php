@@ -2,6 +2,12 @@
 
 @php
     $img = $category->displayImage();
+    if ($img) {
+        $path = $category->images->firstWhere('is_primary', true)?->path
+            ?? $category->images->first()?->path
+            ?? $category->image;
+        $img = \App\Support\PublicImage::url($path, 480) ?: $img;
+    }
     $gradients = [
         'from-green-400 to-emerald-600',
         'from-emerald-400 to-emerald-600',

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PublicImage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
@@ -146,14 +147,14 @@ class HeroCollection extends Model
                 'mode' => $this->background_mode,
                 'theme' => $this->theme ?: 'emerald',
                 'color' => $this->background_color,
-                'image' => $this->imageUrl(),
+                'image' => $this->image_path ? PublicImage::url($this->image_path, 960) : null,
                 'ink' => $this->ink(),
             ],
             'items' => $items->map(fn (Item $item) => [
                 'id' => $item->id,
                 'name' => $item->display_name,
                 'price' => '₦'.number_format($item->effectivePrice(), 0),
-                'image' => $item->image_url ? asset('storage/'.$item->image_url) : null,
+                'image' => $item->image_url ? PublicImage::url($item->image_url, 192) : null,
                 'url' => route('shop.show', $item->slug),
             ])->values(),
         ];

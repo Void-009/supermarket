@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\ItemBarcode;
+use App\Support\PublicImage;
 use App\Support\SafeStoragePath;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -173,6 +174,7 @@ class ItemController extends Controller
 
         if ($request->hasFile('image')) {
             $validated['image_url'] = $request->file('image')->store('items', 'public');
+            PublicImage::warm($validated['image_url'], [192, 320]);
         }
 
         $validated['slug'] = Str::slug($validated['name']);
@@ -223,6 +225,7 @@ class ItemController extends Controller
 
         if ($request->hasFile('image')) {
             $validated['image_url'] = $request->file('image')->store('items', 'public');
+            PublicImage::warm($validated['image_url'], [192, 320]);
         }
 
         if (isset($validated['name']) && $item->name !== $validated['name']) {
@@ -592,6 +595,7 @@ class ItemController extends Controller
 
         $file = $request->file('image');
         $path = $file->store('items', 'public');
+        PublicImage::warm($path, [192, 320]);
 
         return response()->json([
             'success' => true,

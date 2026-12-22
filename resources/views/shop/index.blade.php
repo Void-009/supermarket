@@ -82,10 +82,31 @@ function shopLiveSearch() {
                 this.results = data.items || [];
                 this.exactMatch = data.exact_match || false;
                 this.loading = false;
+                this.fitSearchNames();
             }.bind(this))
             .catch(function(err) {
                 if (err.name !== 'AbortError') { this.loading = false; }
             }.bind(this));
+        },
+
+        fitSearchNames() {
+            this.$nextTick(() => {
+                var dd = this.$refs.resultsDropdown;
+                if (!dd) return;
+                dd.querySelectorAll('[data-search-name]').forEach(function (el) {
+                    el.style.whiteSpace = 'nowrap';
+                    el.style.fontSize = '12px';
+                    var size = 12;
+                    while (el.scrollWidth > el.clientWidth + 1 && size > 8.5) {
+                        size -= 0.5;
+                        el.style.fontSize = size + 'px';
+                    }
+                    if (el.scrollWidth > el.clientWidth + 1) {
+                        el.style.whiteSpace = 'normal';
+                        el.style.fontSize = '11px';
+                    }
+                });
+            });
         },
 
         handleEnter() {
@@ -225,12 +246,12 @@ function shopLiveSearch() {
              @pointerdown="startDrag($event)" @pointermove="onDrag($event)" @pointerup="endDrag($event)" @pointerleave="endDrag($event)" @click="onClick($event)">
             @foreach($categoryImages as $img)
                 <div class="shrink-0 w-44 sm:w-60 h-28 sm:h-32 rounded-2xl overflow-hidden shadow-md">
-                    <img src="{{ asset('storage/' . $img->path) }}" alt="{{ $activeCategory->name }}" loading="lazy" class="w-full h-full object-cover">
+                    <img src="{{ \App\Support\PublicImage::url($img->path, 480) }}" alt="{{ $activeCategory->name }}" loading="lazy" decoding="async" class="w-full h-full object-cover">
                 </div>
             @endforeach
             @foreach($categoryImages as $img)
                 <div class="shrink-0 w-44 sm:w-60 h-28 sm:h-32 rounded-2xl overflow-hidden shadow-md">
-                    <img src="{{ asset('storage/' . $img->path) }}" alt="{{ $activeCategory->name }}" loading="lazy" class="w-full h-full object-cover">
+                    <img src="{{ \App\Support\PublicImage::url($img->path, 480) }}" alt="{{ $activeCategory->name }}" loading="lazy" decoding="async" class="w-full h-full object-cover">
                 </div>
             @endforeach
         </div>
@@ -259,7 +280,7 @@ function shopLiveSearch() {
                             @keydown.arrow-down.prevent="navigate(1)"
                             @keydown.arrow-up.prevent="navigate(-1)"
                             @keydown.escape="close()"
-                            @focus="if(results.length) open = true"
+                            @focus="if(results.length) { open = true; fitSearchNames(); }"
                             placeholder="{{ __('messages.filter_search') }}"
                             class="w-full pl-10 pr-16 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-all"
                         >
@@ -296,33 +317,27 @@ function shopLiveSearch() {
                             x-ref="resultsDropdown">
                             <template x-for="(item, index) in results" :key="item.id">
                                 <button type="button" @click="selectItem(item)" @mouseenter="activeIndex = index"
-                                    class="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors"
+                                    class="w-full flex items-center gap-2 px-3 py-2 text-left transition-colors"
                                     :class="activeIndex === index ? 'bg-emerald-50' : 'hover:bg-gray-50'">
                                     <template x-if="item.image_url">
-                                        <img :src="'/storage/' + item.image_url" :alt="item.name" class="w-10 h-10 rounded-lg object-cover border border-gray-200 shrink-0">
+                                        <img :src="'/storage/' + item.image_url" :alt="item.name" class="w-8 h-8 rounded-lg object-cover border border-gray-200 shrink-0">
                                     </template>
                                     <template x-if="!item.image_url">
-                                        <div class="w-10 h-10 rounded-lg bg-gray-100 flex items-center justify-center border border-gray-200 shrink-0">
-                                            <i data-lucide="image" class="w-5 h-5 text-gray-400"></i>
+                                        <div class="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center border border-gray-200 shrink-0">
+                                            <i data-lucide="image" class="w-4 h-4 text-gray-400"></i>
                                         </div>
                                     </template>
                                     <div class="flex-1 min-w-0">
-                                        <div class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></div>
-                                        <div class="text-xs truncate">
-                                            <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
-                                            <span class="text-gray-300"> · </span>
-                                            <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
+                                        <div class="text-xs font-medium text-gray-900 whitespace-nowrap leading-snug" data-search-name x-text="item.display_name || item.name"></div>
+                                        <div class="flex items-center justify-between gap-2 mt-1">
+                                            <div class="text-xs min-w-0 truncate">
+                                                <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
+                                                <span class="text-gray-300"> · </span>
+                                                <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
+                                            </div>
+                                            <p class="text-xs font-semibold text-emerald-600 whitespace-nowrap shrink-0" x-text="'₦' + Number(item.discount_price || item.selling_price || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></p>
                                         </div>
                                     </div>
-                                    <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
-                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
-                                    </template>
-                                    <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
-                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
-                                    </template>
-                                    <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
-                                        <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
-                                    </template>
                                 </button>
                             </template>
                             <template x-if="!loading && results.length === 0 && query.length > 0">

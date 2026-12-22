@@ -325,6 +325,7 @@ function heroSwirl(deck) {
         active: 0,
         angle: 0,
         paused: false,
+        visible: true,
         frame: null,
         playTimer: null,
         touchX: null,
@@ -334,8 +335,27 @@ function heroSwirl(deck) {
         start() {
             this.queue();
             if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const stage = this.$refs.stage;
+            if (stage && 'IntersectionObserver' in window) {
+                this._io = new IntersectionObserver((entries) => {
+                    this.visible = entries.some((entry) => entry.isIntersecting);
+                    this.spin();
+                }, { threshold: 0.05 });
+                this._io.observe(stage);
+            }
+            this._onVis = () => this.spin();
+            document.addEventListener('visibilitychange', this._onVis);
+            this.spin();
+        },
+        spin() {
+            if (this.frame) return;
+            if (this.paused || document.hidden || !this.visible) return;
             const tick = () => {
-                if (!this.paused) this.angle += 0.01;
+                if (this.paused || document.hidden || !this.visible) {
+                    this.frame = null;
+                    return;
+                }
+                this.angle += 0.01;
                 this.frame = requestAnimationFrame(tick);
             };
             this.frame = requestAnimationFrame(tick);
@@ -343,6 +363,8 @@ function heroSwirl(deck) {
         destroy() {
             if (this.frame) cancelAnimationFrame(this.frame);
             if (this.playTimer) clearTimeout(this.playTimer);
+            if (this._io) this._io.disconnect();
+            if (this._onVis) document.removeEventListener('visibilitychange', this._onVis);
         },
         queue() {
             if (this.playTimer) clearTimeout(this.playTimer);
@@ -405,7 +427,10 @@ function heroSwirl(deck) {
                 this.nudge(x < this.touchX ? 1 : -1);
             }
             this.touchX = null;
-            if (e.changedTouches) this.paused = false;
+            if (e.changedTouches) {
+                this.paused = false;
+                this.spin();
+            }
         },
     };
 }

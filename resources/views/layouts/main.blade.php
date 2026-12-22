@@ -307,7 +307,7 @@
                                 @keydown.arrow-down.prevent="navigate(1)"
                                 @keydown.arrow-up.prevent="navigate(-1)"
                                 @keydown.escape="close()"
-                                @focus="if (results.length) open = true"
+                                @focus="if (results.length) { open = true; fitSearchNames(); }"
                                 :placeholder="mode === 'barcode' ? @json(__('messages.search_placeholder_barcode')) : (mode === 'id' ? @json(__('messages.search_placeholder_id')) : @json(__('messages.search_placeholder')))"
                                 class="w-full pl-9 pr-9 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none"
                             >
@@ -351,7 +351,7 @@
                                 type="button"
                                 @click="selectItem(item)"
                                 @mouseenter="activeIndex = index"
-                                class="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors"
+                                class="w-full flex items-start gap-3 px-4 py-3 text-left transition-colors"
                                 :class="activeIndex === index ? 'bg-emerald-50' : 'hover:bg-gray-50'"
                             >
                                 <div class="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center">
@@ -363,23 +363,25 @@
                                     </template>
                                 </div>
                                 <div class="flex-1 min-w-0">
-                                    <p class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></p>
-                                    <p class="text-xs truncate">
+                                    <p class="text-sm font-medium text-gray-900 break-words leading-snug" x-text="item.display_name || item.name"></p>
+                                    <p class="text-xs break-words mt-1">
                                         <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
                                         <span class="text-gray-300"> · </span>
                                         <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
                                     </p>
                                 </div>
-                                <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
-                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
-                                </template>
-                                <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
-                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
-                                </template>
-                                <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
-                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
-                                </template>
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                                <div class="shrink-0 text-right">
+                                    <p class="text-sm font-semibold text-emerald-600 whitespace-nowrap" x-text="'₦' + Number(item.discount_price || item.selling_price || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></p>
+                                    <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
+                                        <span class="mt-1 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Low</span>
+                                    </template>
+                                    <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
+                                        <span class="mt-1 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">Out</span>
+                                    </template>
+                                    <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
+                                        <span class="mt-1 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">In Stock</span>
+                                    </template>
+                                </div>
                             </button>
                         </template>
                         <div class="px-4 py-2 border-t border-gray-100 flex items-center gap-2">
@@ -517,7 +519,7 @@
                             @keydown.arrow-down.prevent="navigate(1)"
                             @keydown.arrow-up.prevent="navigate(-1)"
                             @keydown.escape="close()"
-                            @focus="if (results.length) open = true"
+                            @focus="if (results.length) { open = true; fitSearchNames(); }"
                             :placeholder="mode === 'barcode' ? @json(__('messages.search_placeholder_barcode')) : (mode === 'id' ? @json(__('messages.search_placeholder_id')) : @json(__('messages.search_placeholder')))"
                             class="w-full pl-9 pr-9 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none"
                         >
@@ -561,35 +563,28 @@
                             type="button"
                             @click="selectItem(item)"
                             @mouseenter="activeIndex = index"
-                            class="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors"
+                            class="w-full flex items-center gap-2 px-3 py-2 text-left transition-colors"
                             :class="activeIndex === index ? 'bg-emerald-50' : 'hover:bg-gray-50'"
                         >
-                            <div class="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center">
+                            <div class="w-8 h-8 rounded-lg overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center">
                                 <template x-if="item.image_url">
                                     <img :src="'/storage/' + item.image_url" :alt="item.name" class="w-full h-full object-cover">
                                 </template>
                                 <template x-if="!item.image_url">
-                                    <span class="text-lg">&#x1F6D2;</span>
+                                    <span class="text-sm">&#x1F6D2;</span>
                                 </template>
                             </div>
                             <div class="flex-1 min-w-0">
-                                <p class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></p>
-                                <p class="text-xs truncate">
-                                    <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
-                                    <span class="text-gray-300"> · </span>
-                                    <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
-                                </p>
+                                <p class="text-xs font-medium text-gray-900 whitespace-nowrap leading-snug" data-search-name x-text="item.display_name || item.name"></p>
+                                <div class="flex items-center justify-between gap-2 mt-1">
+                                    <p class="text-xs min-w-0 truncate">
+                                        <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
+                                        <span class="text-gray-300"> · </span>
+                                        <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
+                                    </p>
+                                    <p class="text-xs font-semibold text-emerald-600 whitespace-nowrap shrink-0" x-text="'₦' + Number(item.discount_price || item.selling_price || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></p>
+                                </div>
                             </div>
-                            <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
-                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
-                            </template>
-                            <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
-                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
-                            </template>
-                            <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
-                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
-                            </template>
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                         </button>
                     </template>
                     <div class="px-4 py-2 border-t border-gray-100 flex items-center gap-2">
@@ -951,6 +946,7 @@
                             this.exactMatch = !!local.exact;
                             this.loading = false;
                             this.open = true;
+                            this.fitSearchNames();
                             return;
                         }
                     }
@@ -966,6 +962,7 @@
                         this.exactMatch = hit.exactMatch;
                         this.loading = false;
                         this.open = true;
+                        this.fitSearchNames();
                         return;
                     }
 
@@ -993,6 +990,7 @@
                         this.loading = false;
                         if (cache.size >= CACHE_MAX) cache.clear();
                         cache.set(key, { items: this.results, exactMatch: this.exactMatch, total: this.total });
+                        this.fitSearchNames();
                     }.bind(this))
                     .catch(function(err) {
                         if (err.name !== 'AbortError') this.loading = false;
@@ -1010,6 +1008,26 @@
 
                 get hasMore() {
                     return this.results.length > RENDER_MAX;
+                },
+
+                fitSearchNames() {
+                    this.$nextTick(() => {
+                        var dd = this.$refs.resultsDropdown;
+                        if (!dd) return;
+                        dd.querySelectorAll('[data-search-name]').forEach(function (el) {
+                            el.style.whiteSpace = 'nowrap';
+                            el.style.fontSize = '12px';
+                            var size = 12;
+                            while (el.scrollWidth > el.clientWidth + 1 && size > 8.5) {
+                                size -= 0.5;
+                                el.style.fontSize = size + 'px';
+                            }
+                            if (el.scrollWidth > el.clientWidth + 1) {
+                                el.style.whiteSpace = 'normal';
+                                el.style.fontSize = '11px';
+                            }
+                        });
+                    });
                 },
 
                 get resultCountLabel() {

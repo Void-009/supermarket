@@ -7,7 +7,7 @@ var isSubscribed = false;
 var BASE_URL = window.__APP_URL || '';
 
 document.addEventListener('DOMContentLoaded', function () {
-    if ('serviceWorker' in navigator && 'PushManager' in window) {
+    if ('serviceWorker' in navigator) {
         registerServiceWorker();
     }
 });

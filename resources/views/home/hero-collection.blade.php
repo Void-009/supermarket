@@ -1,5 +1,5 @@
 @include('home.hero-themes')
-<div x-data="heroSwirl({{ \Illuminate\Support\Js::from($heroCollections) }})" x-init="start()" @mouseenter="paused = true" @mouseleave="paused = false" class="max-w-3xl mx-auto">
+<div x-data="heroSwirl({{ \Illuminate\Support\Js::from($heroCollections) }})" x-init="start()" @mouseenter="paused = true" @mouseleave="paused = false; spin()" class="max-w-3xl mx-auto">
     <div class="hero-look rounded-3xl px-4 py-3 sm:px-6" :class="lookClass()" :style="lookStyle()">
         <div class="hero-stars" x-show="showStars()" x-cloak></div>
         <div class="relative text-center mb-1" style="z-index:5;">
@@ -22,7 +22,7 @@
                    class="absolute left-1/2 top-1/2 block w-28 sm:w-32 no-underline">
                     <span class="block bg-white rounded-xl shadow-lg border border-white overflow-hidden">
                         <span class="block h-20 sm:h-24 bg-emerald-50">
-                            <img x-show="item.image" :src="item.image" alt="" class="w-full h-full object-cover">
+                            <img x-show="item.image" :src="item.image" alt="" width="128" height="96" decoding="async" class="w-full h-full object-cover">
                         </span>
                         <span class="block px-2 py-1.5">
                             <span class="block text-[11px] sm:text-xs font-semibold text-gray-900 leading-tight" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;" x-text="item.name"></span>
