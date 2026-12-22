@@ -237,7 +237,7 @@
         class="checkout-hide-phone fixed left-4 bottom-6 z-[55] w-max max-w-[calc(100vw-6.5rem)]"
         style="z-index: 55; margin-bottom: env(safe-area-inset-bottom, 0px);">
         <div class="inline-flex items-center gap-2 bg-slate-900 text-white rounded-full shadow-lg pl-2 pr-1.5 py-1">
-            <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="" class="rounded-full object-cover shrink-0" style="width: 18px; height: 18px;">
+            <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="" class="rounded-full object-cover shrink-0" style="width: 18px; height: 18px;">
             <span class="text-xs font-medium whitespace-nowrap">Install app</span>
             <button type="button" @click="install()" x-show="!isIOS && !installing" class="text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 rounded-full px-2.5 py-1">Install</button>
             <span x-show="installing" class="text-[11px] text-gray-300">Installing…</span>
@@ -280,7 +280,7 @@
 
                 {{-- Logo --}}
                 <a href="{{ route('home') }}" class="flex items-center gap-2 shrink-0">
-                    <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="M-DELIGHT" class="w-12 h-12 rounded-full object-cover border-2 border-emerald-400">
+                    <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="M-DELIGHT" class="w-12 h-12 rounded-full object-cover border-2 border-emerald-400">
                     <div class="leading-tight">
                         <span class="text-xl font-extrabold tracking-tight text-white block" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
                         <span class="text-[10px] text-emerald-400 font-medium tracking-widest uppercase">Singer Stores</span>
@@ -475,7 +475,7 @@
             {{-- Mobile Row 1: Logo | Actions --}}
             <div class="lg:hidden flex items-center justify-between h-14">
                 <a href="{{ route('home') }}" class="flex items-center gap-2 shrink-0">
-                    <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="M-DELIGHT" class="w-9 h-9 rounded-full object-cover border-2 border-emerald-400">
+                    <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="M-DELIGHT" class="w-9 h-9 rounded-full object-cover border-2 border-emerald-400">
                     <span class="text-lg font-extrabold tracking-tight text-white" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
                 </a>
                 <div class="flex items-center gap-1">
@@ -644,7 +644,7 @@
             <div class="phone-drawer absolute inset-y-0 left-0 w-80 bg-slate-900 shadow-2xl flex flex-col">
                 <div class="flex flex-col items-center gap-1 py-2 border-b border-white/10">
                     <a href="{{ route('home') }}" class="drawer-item flex items-center justify-center p-1">
-                        <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="" class="w-8 h-8 rounded-full object-cover border border-emerald-400">
+                        <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="" class="w-8 h-8 rounded-full object-cover border border-emerald-400">
                         <span class="drawer-label">M-DELIGHT</span>
                     </a>
                     <button type="button" @click="mobileOpen = false" class="drawer-item flex items-center justify-center p-2 text-gray-400 hover:text-white">
@@ -766,7 +766,7 @@
                 {{-- About --}}
                 <div>
                     <div class="flex items-center gap-2 mb-4">
-                        <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="M-DELIGHT" class="w-10 h-10 rounded-full object-cover border-2 border-emerald-400">
+                        <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="M-DELIGHT" class="w-10 h-10 rounded-full object-cover border-2 border-emerald-400">
                         <div class="leading-tight">
                             <span class="text-lg font-extrabold text-white block" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
                             <span class="text-[10px] text-emerald-400 font-medium tracking-widest uppercase">Singer Stores</span>

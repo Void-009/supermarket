@@ -104,10 +104,7 @@
 {{-- Hidden receipt templates --}}
 @foreach($orders as $order)
     <div id="receipt-{{ $order->id }}" class="hidden">
-        {{-- :barcode="false" because this page renders one of these per order
-             in the list, and each QR is a PNG built for every row even though
-             only one modal is ever opened. --}}
-        <x-receipt-content :order="$order" :barcode="false" />
+        <x-receipt-content :order="$order" />
     </div>
 @endforeach
 

@@ -28,7 +28,7 @@
             <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[350px] h-[350px] border border-emerald-500/10 rounded-full"></div>
             <div class="relative z-10 text-center px-12">
                 <div class="inline-flex items-center justify-center w-20 h-20 rounded-2xl overflow-hidden shadow-lg shadow-emerald-500/25 mb-8 border-2 border-emerald-400">
-                    <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="M-Delight Logo" class="w-full h-full object-cover">
+                    <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="M-Delight Logo" class="w-full h-full object-cover">
                 </div>
                 <h1 class="font-poppins text-4xl font-extrabold text-white leading-tight mb-4">
                     M-DELIGHT<br>
@@ -57,7 +57,7 @@
 
                 {{-- Mobile logo --}}
                 <div class="lg:hidden flex items-center gap-3 mb-8">
-                    <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="M-Delight Logo" class="w-10 h-10 rounded-xl object-cover border border-emerald-400">
+                    <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="M-Delight Logo" class="w-10 h-10 rounded-xl object-cover border border-emerald-400">
                     <span class="font-poppins font-bold text-slate-800">M-Delight</span>
                 </div>
 

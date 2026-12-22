@@ -19,7 +19,7 @@
         .store { font-size: 13px; letter-spacing: 0.5px; }
         .sub { font-size: 11px; margin-top: 1mm; }
         hr { border: none; border-top: 2px solid #000; margin: 2mm 0; }
-        svg { width: 100%; height: 14mm; display: block; }
+        .qr { width: 42mm; height: 42mm; display: block; margin: 2mm auto 1mm; }
         .code {
             font-size: 8px;
             text-align: center;
@@ -35,11 +35,13 @@
 <body>
     <div class="c store">M-DELIGHT SINGER STORES</div>
     <div class="c sub">POS SALE · ORDER #{{ $order->id }}</div>
-    <div class="c sub">Digits after # are this order. Scan the code once.</div>
+    <div class="c sub">Scan this code once to add every line at the receipt prices.</div>
     <hr>
 
-    @if($svg)
-        {!! $svg !!}
+    @if($batch)
+        @if(!empty($qrBase64))
+            <img class="qr" src="data:image/png;base64,{{ $qrBase64 }}" alt="POS sale QR">
+        @endif
         <div class="code">{{ $batch }}</div>
     @else
         <p class="missing">Nothing on this order can be scanned.</p>

@@ -202,6 +202,8 @@ return [
     'receipt' => 'Receipt',
     'print' => 'Print',
     'close' => 'Close',
+    'tap_qr_to_enlarge' => 'Tap to enlarge',
+    'scan_qr_at_till' => 'Scan at the till',
 
     // Orders / Statuses
     'no_orders_yet' => 'No orders yet',

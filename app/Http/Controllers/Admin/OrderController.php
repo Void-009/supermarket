@@ -383,23 +383,21 @@ class OrderController extends Controller
         $order->load(['items.item']);
 
         $barcodeService = app(BarcodeService::class);
-        $lines = $order->items->map(function (OrderItem $line) use ($barcodeService) {
-            $code = $barcodeService->posScanCode($line->item?->pos_item_id, (int) $line->quantity);
+        $missing = $order->items->filter(function (OrderItem $line) use ($barcodeService) {
+            return $barcodeService->bsaleLine(
+                $line->item?->pos_item_id,
+                $line->price_at_order,
+                (int) $line->quantity
+            ) === null;
+        })->count();
 
-            return [
-                'name' => $line->item->name ?? 'Deleted item',
-                'quantity' => (int) $line->quantity,
-                'code' => $code,
-            ];
-        });
-
-        $batch = $barcodeService->posOrderCode($order->id, $lines->pluck('code'));
+        $batch = $barcodeService->bsalePayload($order);
 
         return view('admin.orders.pos-barcodes', [
             'order' => $order,
             'batch' => $batch,
-            'svg' => $batch ? $barcodeService->code128Svg($batch) : null,
-            'missing' => $lines->whereNull('code')->count(),
+            'qrBase64' => $batch ? base64_encode($barcodeService->generateQrCodeImage($order)) : null,
+            'missing' => $missing,
         ]);
     }
 

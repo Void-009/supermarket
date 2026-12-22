@@ -8,6 +8,37 @@ use PHPUnit\Framework\TestCase;
 
 class PosScanCodeTest extends TestCase
 {
+    public function test_bsale_line_is_code_price_qty(): void
+    {
+        $service = new BarcodeService;
+
+        $this->assertSame('6905@6403,32800,1', $service->bsaleLine('6905@6403', '32,800.00', 1));
+        $this->assertSame('12084,200,2', $service->bsaleLine('12084', 200, 2));
+        $this->assertSame('1070@4,800,3', $service->bsaleLine(' 1070@4 ', 800.4, 3));
+        $this->assertNull($service->bsaleLine(null, 200, 2));
+        $this->assertNull($service->bsaleLine('', 200, 2));
+        $this->assertNull($service->bsaleLine('1070', 200, 0));
+    }
+
+    public function test_order_103_receipt_payload_keeps_online_prices(): void
+    {
+        $service = new BarcodeService;
+        $parts = [
+            $service->bsaleLine('6905@6403', 32800, 1),
+            $service->bsaleLine('12084', 200, 2),
+            $service->bsaleLine('14828', 2000, 1),
+            $service->bsaleLine('647@6046', 9800, 1),
+            $service->bsaleLine('7677', 2700, 1),
+            $service->bsaleLine('15598', 500, 3),
+            $service->bsaleLine('511@1777', 5350, 1),
+        ];
+
+        $this->assertSame(
+            'BSALE:6905@6403,32800,1;12084,200,2;14828,2000,1;647@6046,9800,1;7677,2700,1;15598,500,3;511@1777,5350,1',
+            'BSALE:'.implode(';', $parts)
+        );
+    }
+
     public function test_payload_is_quantity_star_pos_id(): void
     {
         $service = new BarcodeService;

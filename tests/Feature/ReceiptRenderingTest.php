@@ -146,6 +146,20 @@ class ReceiptRenderingTest extends TestCase
         $this->assertStringContainsString('UNPAID - CASH ON DELIVERY', $render($codVerified));
     }
 
+    public function test_receipt_qr_payload_is_the_bsale_sale_string()
+    {
+        $order = $this->makeOrder()->load('items.item');
+        $service = app(BarcodeService::class);
+        $payload = $service->generateBarcodeString($order);
+        $posItemId = $order->items->first()->item->pos_item_id;
+
+        $this->assertSame('BSALE:'.$posItemId.',200,2', $payload);
+        $this->assertSame(
+            $payload,
+            (new \chillerlan\QRCode\QRCode)->readFromBlob($service->generateQrCodeImage($order))->data
+        );
+    }
+
     public function test_printer_receipt_is_untouched()
     {
         // The 80mm thermal roll must keep working for the shop's own printer.
@@ -187,5 +201,39 @@ class ReceiptRenderingTest extends TestCase
         // produces instead.
         $this->assertStringContainsString('rd-card', $html);
         $this->assertStringContainsString('openOrderReceipt(' . $order->id . ')', $html);
+        $this->assertCustomerReceiptHasBsaleQr($html, $order);
+    }
+
+    public function test_customer_orders_list_receipt_includes_the_bsale_qr()
+    {
+        $order = $this->makeOrder();
+        $customer = $order->user;
+
+        $html = $this->actingAs($customer)
+            ->get(route('customer.orders'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('id="receipt-' . $order->id . '"', $html);
+        $this->assertCustomerReceiptHasBsaleQr($html, $order);
+    }
+
+    public function test_emailed_receipt_includes_the_bsale_qr()
+    {
+        $order = $this->makeOrder();
+
+        $this->assertCustomerReceiptHasBsaleQr((new OrderReceipt($order))->render(), $order);
+    }
+
+    private function assertCustomerReceiptHasBsaleQr(string $html, Order $order): void
+    {
+        $order->load('items.item');
+        $payload = app(BarcodeService::class)->generateBarcodeString($order);
+
+        $this->assertStringContainsString('Order QR code', $html);
+        $this->assertStringContainsString('js-enlarge-qr', $html);
+        $this->assertStringContainsString('data:image/png;base64,', $html);
+        $this->assertStringContainsString($payload, $html);
+        $this->assertStringStartsWith('BSALE:', $payload);
     }
 }

@@ -60,6 +60,11 @@
 
     <title>@hasSection('title') @yield('title') | @endif Admin — M-DELIGHT SINGER STORES</title>
 
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('favicon-32x32.png') }}?v={{ md5_file(public_path('favicon-32x32.png')) }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ asset('favicon-16x16.png') }}?v={{ md5_file(public_path('favicon-16x16.png')) }}">
+    <link rel="icon" type="image/x-icon" href="{{ asset('favicon.ico') }}?v={{ md5_file(public_path('favicon.ico')) }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ asset('apple-touch-icon.png') }}?v={{ md5_file(public_path('apple-touch-icon.png')) }}">
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -115,7 +120,7 @@
         <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-slate-900 text-white z-40">
             <div class="px-4 pt-5 pb-3">
                 <div class="flex items-center gap-3 px-4 py-3 bg-white/5 rounded-xl">
-                    <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="Logo" class="w-9 h-9 rounded-lg object-cover border border-emerald-400">
+                    <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="Logo" class="w-9 h-9 rounded-lg object-cover border border-emerald-400">
                     <div class="leading-tight">
                         <span class="text-lg font-extrabold block" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
                         <span class="text-[10px] text-emerald-400 font-medium tracking-widest uppercase">Admin Panel</span>
@@ -224,7 +229,7 @@
             <div class="phone-drawer absolute inset-y-0 left-0 w-72 bg-slate-900 shadow-2xl flex flex-col" x-transition:enter="transition ease-out duration-300" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0" x-transition:leave="transition ease-in duration-200" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full">
                 <div class="flex flex-col items-center gap-1 py-2 border-b border-white/10">
                     <a href="{{ route('admin.dashboard') }}" class="drawer-item flex items-center justify-center p-1">
-                        <img src="{{ asset('storage/logo/mdelight logo.jpg') }}" alt="" class="w-8 h-8 rounded-lg object-cover border border-emerald-400">
+                        <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="" class="w-8 h-8 rounded-lg object-cover border border-emerald-400">
                         <span class="drawer-label">M-DELIGHT</span>
                     </a>
                     <button type="button" @click="sidebarOpen = false" class="drawer-item flex items-center justify-center p-2 text-gray-400 hover:text-white">

@@ -251,12 +251,17 @@
                 <table class="rd" cellpadding="0" cellspacing="0" border="0" role="presentation" style="margin: 0 auto;">
                     <tr>
                         <td align="center" style="padding: 14px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px;">
-                            <img src="data:image/png;base64,{{ $barcodeBase64 }}" alt="Order QR code" width="120" height="120" style="display: block; width: 120px; height: 120px; border: 0;">
+                            <img src="data:image/png;base64,{{ $barcodeBase64 }}" alt="Order QR code" class="js-enlarge-qr" width="180" height="180" style="display: block; width: 180px; height: 180px; border: 0; cursor: pointer;">
                         </td>
                     </tr>
                     <tr>
-                        <td align="center" style="padding-top: 8px; font-size: 10px; color: #94a3b8; letter-spacing: 0.5px;">
-                            Scan to verify this order &bull; {{ $barcodeString ?? '' }}
+                        <td class="rd-qr-tap rd-no-print" align="center" style="display: none; padding-top: 6px; font-size: 11px; color: #64748b;">
+                            {{ __('messages.tap_qr_to_enlarge') }}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td align="center" style="padding-top: 8px; font-size: 10px; color: #94a3b8; letter-spacing: 0.5px; word-break: break-all;">
+                            Scan at the till &bull; {{ $barcodeString ?? '' }}
                         </td>
                     </tr>
                 </table>

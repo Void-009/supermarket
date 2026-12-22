@@ -202,6 +202,8 @@ return [
     'receipt' => 'Rasit',
     'print' => 'Bugawa',
     'close' => 'Rufe',
+    'tap_qr_to_enlarge' => 'Danna don faɗaɗawa',
+    'scan_qr_at_till' => 'Duba a wurin biya',
 
     // Orders / Statuses
     'no_orders_yet' => 'Babu oda tukuna',

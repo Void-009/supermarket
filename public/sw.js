@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mdelight-v8';
+const CACHE_NAME = 'mdelight-v9';
 
 // Base path derived from where the service worker is served
 const BASE_PATH = self.registration.scope;

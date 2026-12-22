@@ -22,8 +22,8 @@
     // The QR is generated here because the modal markup is rendered per order
     // on the page, with no controller in between to pass the image in.
     // BarcodeService only reads the already-loaded $order->items relation, so
-    // this costs no extra queries. Pass :barcode="false" on a page that
-    // renders many receipts at once to skip it.
+    // this costs no extra queries. Pass :barcode="false" only when a caller
+    // needs the receipt body without a QR.
     if ($barcode) {
         $service = app(\App\Services\BarcodeService::class);
         $barcodeString = $service->generateBarcodeString($order);

@@ -47,7 +47,7 @@ class DatabaseSeeder extends Seeder
             'store_phone' => '08000000000',
             'store_email' => 'info@mdelight.com',
             'store_address' => 'Singer Stores, Kano, Nigeria',
-            'logo_path' => 'logo/mdelight logo.jpg',
+            'logo_path' => 'logo/mdelight logo.png',
             'currency' => 'NGN',
             'currency_symbol' => '₦',
             'free_delivery_threshold' => '50000',
