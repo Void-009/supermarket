@@ -1,0 +1,25 @@
+{
+    "name": "mdelight-native",
+    "private": true,
+    "version": "1.0.0",
+    "description": "Native Android and iOS wrapper for M-DELIGHT SINGER STORES",
+    "scripts": {
+        "sync": "cap sync",
+        "android": "cap sync android && cap open android",
+        "ios": "cap sync ios && cap open ios",
+        "apk": "cap sync android && cd android && gradlew.bat assembleDebug"
+    },
+    "dependencies": {
+        "@capacitor-mlkit/barcode-scanning": "^9.0.0",
+        "@capacitor/android": "^9.2.0",
+        "@capacitor/app": "^9.0.3",
+        "@capacitor/camera": "^9.0.2",
+        "@capacitor/cli": "^9.2.0",
+        "@capacitor/core": "^9.2.0",
+        "@capacitor/ios": "^9.2.0",
+        "@capacitor/keyboard": "^9.0.0",
+        "@capacitor/push-notifications": "^9.0.3",
+        "@capacitor/splash-screen": "^9.0.3",
+        "@capacitor/status-bar": "^9.0.3"
+    }
+}

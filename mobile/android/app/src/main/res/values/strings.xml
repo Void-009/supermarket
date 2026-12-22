@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">M-DELIGHT</string>
+    <string name="title_activity_main">M-DELIGHT</string>
+    <string name="package_name">com.mdelightsingerstores.app</string>
+    <string name="custom_url_scheme">com.mdelightsingerstores.app</string>
+</resources>

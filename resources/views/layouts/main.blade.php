@@ -102,6 +102,9 @@
                 padding: 0.5rem;
             }
         }
+        html.native-app body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+        html.native-app .native-hide,
+        html.native-app .pwa-install-chip { display: none !important; }
         .checkout-span { grid-column: 1 / -1; }
         @media (max-width: 1023px) {
             .phone-drawer { width: 4.25rem !important; overflow: visible; }
@@ -141,6 +144,9 @@
         window.__isLoggedIn = {{ Auth::check() ? 'true' : 'false' }};
         window.__APP_URL = '{{ url('/') }}';
         window.VAPID_PUBLIC_KEY = '{{ config('services.vapid.public_key') }}';
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+            document.documentElement.classList.add('native-app');
+        }
     </script>
 
     {{-- Top Announcement Bar. Default copy scrolls until an admin turns an advert on. --}}
@@ -234,7 +240,7 @@
         x-transition:leave="transition ease-in duration-200"
         x-transition:leave-start="opacity-100 translate-y-0"
         x-transition:leave-end="opacity-0 translate-y-4"
-        class="checkout-hide-phone fixed left-4 bottom-6 z-[55] w-max max-w-[calc(100vw-6.5rem)]"
+        class="checkout-hide-phone pwa-install-chip fixed left-4 bottom-6 z-[55] w-max max-w-[calc(100vw-6.5rem)]"
         style="z-index: 55; margin-bottom: env(safe-area-inset-bottom, 0px);">
         <div class="inline-flex items-center gap-2 bg-slate-900 text-white rounded-full shadow-lg pl-2 pr-1.5 py-1">
             <img src="{{ asset('storage/logo/mdelight logo.png') }}" alt="" class="rounded-full object-cover shrink-0" style="width: 18px; height: 18px;">
@@ -771,7 +777,7 @@
                     <ul class="mt-5 space-y-2.5">
                         <li><a href="{{ route('about') }}" class="text-sm hover:text-emerald-400 transition-colors inline-flex items-center gap-2"><i data-lucide="chevron-right" class="w-3 h-3"></i> {{ __('messages.about_us') }}</a></li>
                         <li><a href="{{ route('shop.index') }}" class="text-sm hover:text-emerald-400 transition-colors inline-flex items-center gap-2"><i data-lucide="chevron-right" class="w-3 h-3"></i> {{ __('messages.shop') }}</a></li>
-                        <li>
+                        <li class="native-hide">
                             <button type="button" onclick="window.dispatchEvent(new CustomEvent('show-pwa-install'))" class="text-sm hover:text-emerald-400 transition-colors inline-flex items-center gap-2 cursor-pointer">
                                 <i data-lucide="download" class="w-3.5 h-3.5"></i> Install App
                             </button>
@@ -1507,6 +1513,11 @@
 
                 init() {
                     var self = this;
+                    if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+                        this.dismissed = true;
+                        this.show = false;
+                        return;
+                    }
                     this.isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
                     var onScroll = function () { self.scrolled = window.scrollY > 300; };
                     window.addEventListener('scroll', onScroll, { passive: true });

@@ -1384,6 +1384,12 @@ function confirmPrintedCodes(scan, codes) {
 
 window.scanBarcode = function (options) {
     options = options || {};
+
+    if (window.NativeApp && typeof window.NativeApp.isNative === 'function' && window.NativeApp.isNative()
+        && typeof window.NativeApp.scanNativeBarcode === 'function') {
+        return window.NativeApp.scanNativeBarcode();
+    }
+
     ensureScannerStyles();
     primeScanAudio();
 
@@ -1447,7 +1453,18 @@ window.scanBarcode = function (options) {
             return;
         }
 
-        startLiveScanner(scan, 0, null);
+        var start = function () { startLiveScanner(scan, 0, null); };
+        if (window.NativeApp && typeof window.NativeApp.ensureCamera === 'function') {
+            window.NativeApp.ensureCamera().then(function (granted) {
+                if (!granted) {
+                    showFallback(scan, 'Camera permission was declined. Allow camera access for M-DELIGHT, then scan again. You can also scan a barcode from a photo.', { photo: true });
+                    return;
+                }
+                start();
+            }).catch(start);
+            return;
+        }
+        start();
     });
 
     window.stopScanBarcode = function () {

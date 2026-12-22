@@ -33,7 +33,12 @@ function isStandalone() {
     );
 }
 
+function isNativeApp() {
+    return !!(window.NativeApp && typeof window.NativeApp.isNative === 'function' && window.NativeApp.isNative());
+}
+
 function iosInstallHint() {
+    if (isNativeApp()) return null;
     if (!isIos()) return null;
     if (isStandalone()) {
         return 'Notifications need iOS 16.4 or newer. Please update your iPhone, then reopen this app from your Home Screen.';
@@ -76,6 +81,10 @@ function urlBase64ToUint8Array(base64String) {
 }
 
 window.subscribeToPush = function () {
+    if (isNativeApp() && window.NativeApp.subscribePush) {
+        return window.NativeApp.subscribePush();
+    }
+
     if (!swRegistration) {
         return Promise.reject(new Error(swRegistrationFailed
             ? 'Could not start the notification service on this browser. If you opened this page inside another app (WhatsApp, Facebook, Instagram), open it in Chrome or Safari instead.'
@@ -126,6 +135,10 @@ window.subscribeToPush = function () {
 };
 
 window.unsubscribeFromPush = function () {
+    if (isNativeApp() && window.NativeApp.unsubscribePush) {
+        return window.NativeApp.unsubscribePush();
+    }
+
     if (!swRegistration) {
         return Promise.reject(new Error('Service worker not registered'));
     }
@@ -162,6 +175,13 @@ window.unsubscribeFromPush = function () {
 };
 
 window.getPushSubscriptionStatus = function () {
+    if (isNativeApp() && window.NativeApp.getPushStatus) {
+        return window.NativeApp.getPushStatus().then(function (status) {
+            isSubscribed = !!status;
+            return isSubscribed;
+        });
+    }
+
     if (!swRegistration) {
         return Promise.resolve(false);
     }
@@ -226,7 +246,7 @@ window.pushNotifyBtn = function () {
 
             // iOS is the one platform where "unsupported" is a setup problem
             // rather than a hardware one, so give the fix instead of an error.
-            if (!('Notification' in window)) {
+            if (!isNativeApp() && !('Notification' in window)) {
                 if (typeof showToast === 'function') {
                     var hint = iosInstallHint();
                     showToast(hint || 'Push notifications are not supported in this browser. Try Chrome on Android, or add the site to your Home Screen on iPhone.', 'error');
@@ -234,14 +254,18 @@ window.pushNotifyBtn = function () {
                 return;
             }
 
-            if (Notification.permission === 'denied') {
+            if (!isNativeApp() && Notification.permission === 'denied') {
                 if (typeof showToast === 'function') {
                     showToast('Notifications are blocked for this site. Open your browser settings and allow notifications for this page, then try again.', 'error');
                 }
                 return;
             }
 
-            Notification.requestPermission().then(function (permission) {
+            var permissionRequest = isNativeApp()
+                ? Promise.resolve('granted')
+                : Notification.requestPermission();
+
+            permissionRequest.then(function (permission) {
                 if (permission !== 'granted') {
                     if (typeof showToast === 'function') {
                         showToast('Notification permission was declined, so notifications stay off.', 'error');

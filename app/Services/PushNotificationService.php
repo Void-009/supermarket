@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\DevicePushToken;
 use App\Models\PushSubscription;
 use App\Models\User;
 use Minishlink\WebPush\WebPush;
@@ -34,6 +35,7 @@ class PushNotificationService
         }
 
         $this->flush();
+        $this->sendToNativeDevices($user->devicePushTokens, $payload);
     }
 
     public function sendToAllUsers(array $payload): void
@@ -45,6 +47,7 @@ class PushNotificationService
         }
 
         $this->flush();
+        $this->sendToNativeDevices(DevicePushToken::all(), $payload);
     }
 
     protected function sendToSubscription(PushSubscription $sub, array $payload): void
@@ -70,6 +73,18 @@ class PushNotificationService
                 $endpoint = $report->getEndpoint();
                 PushSubscription::where('endpoint', $endpoint)->delete();
             }
+        }
+    }
+
+    protected function sendToNativeDevices($devices, array $payload): void
+    {
+        $fcm = app(FcmPushService::class);
+        if (! $fcm->enabled()) {
+            return;
+        }
+
+        foreach ($devices as $device) {
+            $fcm->sendToToken($device, $payload);
         }
     }
 

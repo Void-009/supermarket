@@ -49,4 +49,9 @@ return [
         'subject' => env('VAPID_SUBJECT', 'mailto:mdelightsingerstores@gmail.com'),
     ],
 
+    'fcm' => [
+        'credentials' => env('FCM_CREDENTIALS'),
+        'project_id' => env('FCM_PROJECT_ID'),
+    ],
+
 ];

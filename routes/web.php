@@ -43,6 +43,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LanguageController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PriceCheckerController;
+use App\Http\Controllers\DevicePushTokenController;
 use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\ShopController;
 use Illuminate\Support\Facades\Auth;
@@ -103,6 +104,8 @@ Route::middleware('throttle:60,1')->group(function () {
 Route::middleware(['auth', 'throttle:10,1'])->prefix('push')->name('push.')->group(function () {
     Route::post('/subscribe', [PushSubscriptionController::class, 'subscribe'])->name('subscribe');
     Route::post('/unsubscribe', [PushSubscriptionController::class, 'unsubscribe'])->name('unsubscribe');
+    Route::post('/device', [DevicePushTokenController::class, 'subscribe'])->name('device.subscribe');
+    Route::post('/device/unsubscribe', [DevicePushTokenController::class, 'unsubscribe'])->name('device.unsubscribe');
 });
 
 Route::get('/push/public-key', [PushSubscriptionController::class, 'publicKey'])->name('push.public-key');

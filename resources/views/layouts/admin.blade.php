@@ -75,6 +75,9 @@
         window.__isLoggedIn = {{ Auth::check() ? 'true' : 'false' }};
         window.__APP_URL = '{{ url('/') }}';
         window.VAPID_PUBLIC_KEY = '{{ config('services.vapid.public_key') }}';
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+            document.documentElement.classList.add('native-app');
+        }
     </script>
 
     @vite(['resources/css/app.css', 'resources/js/app.js', 'resources/js/pwa.js', 'resources/js/price-checker.js'])

@@ -1,4 +1,5 @@
 import './bootstrap';
+import './native-app';
 
 document.addEventListener('alpine:init', () => {
     // Two-row opposite-direction category marquee (homepage + shop strip)

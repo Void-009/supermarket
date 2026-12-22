@@ -1,0 +1,39 @@
+{
+    "appId": "com.mdelightsingerstores.app",
+    "appName": "M-DELIGHT",
+    "webDir": "www",
+    "server": {
+        "url": "https://mdelightsingerstores.com",
+        "androidScheme": "https",
+        "cleartext": false,
+        "errorPath": "offline.html",
+        "allowNavigation": [
+            "mdelightsingerstores.com",
+            "www.mdelightsingerstores.com",
+            "checkout.paystack.com",
+            "api.paystack.co",
+            "standard.paystack.co",
+            "checkout.flutterwave.com",
+            "api.flutterwave.com"
+        ]
+    },
+    "plugins": {
+        "SplashScreen": {
+            "launchShowDuration": 1200,
+            "launchAutoHide": true,
+            "backgroundColor": "#0f172a",
+            "showSpinner": false
+        },
+        "PushNotifications": {
+            "presentationOptions": ["badge", "sound", "alert", "banner", "list"]
+        }
+    },
+    "android": {
+        "allowMixedContent": false,
+        "backgroundColor": "#0f172a"
+    },
+    "ios": {
+        "backgroundColor": "#0f172a",
+        "contentInset": "automatic"
+    }
+}
