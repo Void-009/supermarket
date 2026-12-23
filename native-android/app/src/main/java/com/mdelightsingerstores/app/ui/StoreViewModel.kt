@@ -18,6 +18,7 @@ import com.mdelightsingerstores.app.data.SearchItem
 import com.mdelightsingerstores.app.data.Session
 import com.mdelightsingerstores.app.data.StoreRepository
 import com.mdelightsingerstores.app.data.UserAccount
+import com.google.firebase.messaging.FirebaseMessaging
 import com.mdelightsingerstores.app.data.storeErrorMessage
 import com.mdelightsingerstores.app.update.AppUpdate
 import kotlinx.coroutines.Job
@@ -298,6 +299,9 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
             return@launch
         }
         repo.syncSavedPushToken()
+        FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            registerPush(token)
+        }
         refreshProfile()
         refreshCart()
         onDone()
@@ -630,9 +634,19 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         orderPollJob = null
     }
 
-    fun registerPush(token: String) = launch(copy.notificationsFailed) {
-        repo.savePushToken(token)
-        if (session.value.isLoggedIn) _message.value = copy.notificationsOn
+    fun registerPush(token: String, announce: Boolean = false) {
+        viewModelScope.launch {
+            try {
+                repo.savePushToken(token)
+                if (announce && session.value.isLoggedIn) {
+                    _message.value = copy.notificationsOn
+                }
+            } catch (error: Exception) {
+                if (announce) {
+                    _message.value = storeErrorMessage(error, copy, repo.isOnline(), copy.notificationsFailed)
+                }
+            }
+        }
     }
 
     private fun launch(fallback: String, fromPull: Boolean = false, block: suspend () -> Unit) {

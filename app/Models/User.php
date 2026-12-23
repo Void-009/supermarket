@@ -154,6 +154,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(DevicePushToken::class);
     }
 
+    public function wantsPushNotifications(): bool
+    {
+        return $this->pushSubscriptions()->exists() || $this->devicePushTokens()->exists();
+    }
+
     public function getFavoriteItemIds(): array
     {
         return $this->favorites()->pluck('item_id')->toArray();

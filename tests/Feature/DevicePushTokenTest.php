@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\DevicePushToken;
+use App\Models\Order;
 use App\Models\User;
+use App\Notifications\OrderStatusUpdated;
+use App\Notifications\PushChannel;
 use App\Services\PushNotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -98,5 +101,25 @@ class DevicePushTokenTest extends TestCase
         $this->assertDatabaseHas('device_push_tokens', [
             'user_id' => $user->id,
         ]);
+    }
+
+    public function test_order_status_notification_uses_push_channel_for_native_device_tokens(): void
+    {
+        $user = User::factory()->create(['role' => 'customer']);
+        DevicePushToken::create([
+            'user_id' => $user->id,
+            'platform' => 'android',
+            'token' => str_repeat('e', 40),
+            'token_hash' => DevicePushToken::hashToken(str_repeat('e', 40)),
+        ]);
+
+        $order = new Order();
+        $order->id = 42;
+        $order->total_amount = 1500;
+
+        $notification = new OrderStatusUpdated($order, 'pending', 'paid');
+
+        $this->assertSame([PushChannel::class], $notification->via($user));
+        $this->assertSame([], $notification->via(User::factory()->create(['role' => 'customer'])));
     }
 }

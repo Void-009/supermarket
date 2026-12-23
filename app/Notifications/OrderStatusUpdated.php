@@ -16,7 +16,9 @@ class OrderStatusUpdated extends Notification
 
     public function via(object $notifiable): array
     {
-        return $notifiable->pushSubscriptions()->exists() ? [PushChannel::class] : [];
+        return method_exists($notifiable, 'wantsPushNotifications') && $notifiable->wantsPushNotifications()
+            ? [PushChannel::class]
+            : [];
     }
 
     public function toPush(object $notifiable): array

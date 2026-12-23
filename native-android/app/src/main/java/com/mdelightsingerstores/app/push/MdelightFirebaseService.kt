@@ -15,6 +15,22 @@ class MdelightFirebaseService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        // Notification payloads are shown by Firebase when the app is in the background.
+        val title = message.notification?.title
+            ?: message.data["title"]
+            ?: getString(com.mdelightsingerstores.app.R.string.app_name)
+        val body = message.notification?.body
+            ?: message.data["body"]
+            ?: return
+        val tag = message.data["tag"] ?: message.notification?.tag
+        val url = message.data["url"]
+        val orderId = message.data["order_id"]?.toLongOrNull()
+        OrderAlerts.show(
+            context = applicationContext,
+            title = title,
+            body = body,
+            tag = tag,
+            url = url,
+            orderId = orderId,
+        )
     }
 }

@@ -144,7 +144,11 @@ import com.mdelightsingerstores.app.ui.theme.Navy
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MdelightAppRoot(viewModel: StoreViewModel) {
+fun MdelightAppRoot(
+    viewModel: StoreViewModel,
+    openOrderId: Long? = null,
+    onOpenOrderConsumed: () -> Unit = {},
+) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val message by viewModel.message.collectAsState()
@@ -179,7 +183,19 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
     }
     LaunchedEffect(session.isLoggedIn) {
         viewModel.refreshCart()
-        if (session.isLoggedIn) viewModel.refreshProfile()
+        if (session.isLoggedIn) {
+            viewModel.refreshProfile()
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                viewModel.registerPush(token)
+            }
+        }
+    }
+    LaunchedEffect(openOrderId) {
+        val id = openOrderId ?: return@LaunchedEffect
+        if (id > 0) {
+            nav.navigate("order/$id")
+        }
+        onOpenOrderConsumed()
     }
     LaunchedEffect(updateReady) {
         if (updateReady) {
@@ -1289,7 +1305,7 @@ private fun AccountScreen(viewModel: StoreViewModel, nav: NavHostController, cop
             AccountActionRow(Icons.Default.ShoppingCart, copy.cart, copy.shoppingCart) { nav.navigate("cart") }
             AccountActionRow(Icons.Default.Notifications, copy.enableNotifications, copy.notificationsOn) {
                 FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                    viewModel.registerPush(token)
+                    viewModel.registerPush(token, announce = true)
                 }
             }
             AccountActionRow(Icons.AutoMirrored.Filled.Logout, copy.signOut) { viewModel.logout() }

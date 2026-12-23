@@ -41,12 +41,13 @@ class FcmPushService
                 'title' => $title,
                 'body' => $body,
             ],
-            'data' => [
+            'data' => array_filter([
                 'url' => $url,
                 'tag' => $tag,
                 'title' => $title,
                 'body' => $body,
-            ],
+                'order_id' => $this->orderIdFrom($tag, $url),
+            ], fn ($value) => $value !== null && $value !== ''),
             'android' => [
                 'priority' => 'high',
                 'notification' => [
@@ -175,6 +176,19 @@ class FcmPushService
         Cache::put($cacheKey, $token, $ttl);
 
         return $token;
+    }
+
+    protected function orderIdFrom(string $tag, string $url): ?string
+    {
+        if (preg_match('/(?:^|-)order-(\d+)$/i', $tag, $matches) === 1) {
+            return $matches[1];
+        }
+
+        if (preg_match('#/(?:my/)?orders/(\d+)#', $url, $matches) === 1) {
+            return $matches[1];
+        }
+
+        return null;
     }
 
     protected function base64UrlEncode(string $value): string
