@@ -68,6 +68,24 @@ class RegistrationProtectionTest extends TestCase
         Notification::assertSentTo($user, \App\Notifications\VerifyEmail::class);
     }
 
+    public function test_api_register_does_not_require_turnstile_when_keys_are_set(): void
+    {
+        Notification::fake();
+        config([
+            'registration.turnstile.site_key' => 'site-key',
+            'registration.turnstile.secret_key' => 'secret-key',
+        ]);
+
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Native User',
+            'email' => 'native-user@example.com',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('users', ['email' => 'native-user@example.com']);
+    }
+
     private function payload(array $overrides = []): array
     {
         $this->get('/register')->assertOk();

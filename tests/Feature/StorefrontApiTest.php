@@ -58,7 +58,7 @@ class StorefrontApiTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonStructure(['slideshow', 'categories', 'deals', 'recent_items']);
+            ->assertJsonStructure(['slideshow', 'hero_collections', 'categories', 'deals', 'recent_items']);
     }
 
     public function test_register_returns_token(): void

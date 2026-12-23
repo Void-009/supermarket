@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AppVersionController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CartController;
 use App\Http\Controllers\Api\CatalogController;
@@ -7,6 +8,8 @@ use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\CheckoutController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PosSyncController;
+use App\Http\Controllers\Api\SearchController;
+use App\Http\Controllers\DevicePushTokenController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -44,10 +47,12 @@ Route::post('/pos/sync/rotate-token', [PosSyncController::class, 'rotateToken'])
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
     // ---- Public storefront catalog ----
+    Route::get('/app/android', [AppVersionController::class, 'android']);
     Route::get('/home', [CatalogController::class, 'home']);
     Route::get('/categories', [CatalogController::class, 'categories']);
     Route::get('/items', [CatalogController::class, 'items']);
     Route::get('/items/{item}', [CatalogController::class, 'show']);
+    Route::get('/search', [SearchController::class, 'search'])->middleware('throttle:60,1');
     Route::get('/delivery-locations', [CatalogController::class, 'deliveryLocations']);
     Route::get('/delivery-settings', [CatalogController::class, 'deliverySettings']);
     Route::get('/payment-options', [CatalogController::class, 'paymentOptions']);
@@ -68,6 +73,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('/cart', [CartController::class, 'add'])->middleware('throttle:30,1');
         Route::patch('/cart/{cartItem}', [CartController::class, 'update'])->middleware('throttle:30,1');
         Route::delete('/cart/{cartItem}', [CartController::class, 'remove']);
+
+        Route::post('/push/device', [DevicePushTokenController::class, 'subscribe'])->middleware('throttle:10,1');
+        Route::post('/push/device/unsubscribe', [DevicePushTokenController::class, 'unsubscribe'])->middleware('throttle:10,1');
 
         Route::middleware('verified')->group(function () {
             Route::get('/checkout', [CheckoutController::class, 'index']);

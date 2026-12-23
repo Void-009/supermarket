@@ -42,10 +42,11 @@ class RegistrationGuard
             ]);
         }
 
+        // Browser signup keeps Turnstile / the math challenge. The native
+        // customer app cannot complete that widget, so API registration relies
+        // on throttle, honeypot, daily cap, and email checks instead.
         if ($web) {
             self::assertWebHuman($request);
-        } elseif (self::turnstileEnabled()) {
-            self::assertTurnstile($request);
         }
 
         $email = Str::lower((string) $request->input('email'));

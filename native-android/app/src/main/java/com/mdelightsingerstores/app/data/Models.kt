@@ -1,0 +1,330 @@
+package com.mdelightsingerstores.app.data
+
+data class ApiMessage(
+    val success: Boolean? = null,
+    val message: String? = null,
+)
+
+data class UserAccount(
+    val id: Long = 0,
+    val name: String? = null,
+    val email: String? = null,
+    val phone: String? = null,
+    val address: String? = null,
+    val emailVerifiedAt: String? = null,
+)
+
+data class AuthResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val token: String? = null,
+    val user: UserAccount? = null,
+    val requiresEmailVerification: Boolean = false,
+)
+
+data class CategoryCard(
+    val id: Long = 0,
+    val name: String? = null,
+    val slug: String? = null,
+    val imageUrl: String? = null,
+    val itemsCount: Int = 0,
+)
+
+data class SlideshowSlide(
+    val id: Long = 0,
+    val imageUrl: String? = null,
+    val sortOrder: Int = 0,
+)
+
+data class HeroCollectionItemCard(
+    val id: Long = 0,
+    val name: String? = null,
+    val price: String? = null,
+    val image: String? = null,
+    val url: String? = null,
+)
+
+data class HeroCollectionCard(
+    val id: Long = 0,
+    val title: String? = null,
+    val durationSeconds: Int = 30,
+    val url: String? = null,
+    val items: List<HeroCollectionItemCard> = emptyList(),
+)
+
+data class ItemCard(
+    val id: Long = 0,
+    val name: String? = null,
+    val displayName: String? = null,
+    val slug: String? = null,
+    val categoryName: String? = null,
+    val effectivePrice: Double = 0.0,
+    val sellingPrice: Double = 0.0,
+    val isDiscounted: Boolean = false,
+    val imageUrl: String? = null,
+    val stockStatus: String? = null,
+    val isPurchasableOnline: Boolean = true,
+    val pseudoRating: Double? = null,
+    val quantity: Int = 0,
+    val effectiveQuantity: Int = 0,
+    val maxPurchasableQuantity: Int = 0,
+)
+
+data class ItemVariation(
+    val id: Long = 0,
+    val name: String? = null,
+    val displayName: String? = null,
+    val sellingPrice: Double = 0.0,
+    val effectivePrice: Double = 0.0,
+    val imageUrl: String? = null,
+    val isPurchasableOnline: Boolean = true,
+    val stockStatus: String? = null,
+    val quantity: Int = 0,
+    val effectiveQuantity: Int = 0,
+)
+
+data class ItemDetail(
+    val id: Long = 0,
+    val name: String? = null,
+    val displayName: String? = null,
+    val description: String? = null,
+    val categoryName: String? = null,
+    val effectivePrice: Double = 0.0,
+    val sellingPrice: Double = 0.0,
+    val isDiscounted: Boolean = false,
+    val imageUrl: String? = null,
+    val gallery: List<String> = emptyList(),
+    val stockStatus: String? = null,
+    val isPurchasableOnline: Boolean = true,
+    val variations: List<ItemVariation> = emptyList(),
+    val quantity: Int = 0,
+    val effectiveQuantity: Int = 0,
+    val maxPurchasableQuantity: Int = 0,
+)
+
+data class HomeResponse(
+    val success: Boolean = false,
+    val slideshow: List<SlideshowSlide> = emptyList(),
+    val heroCollections: List<HeroCollectionCard> = emptyList(),
+    val categories: List<CategoryCard> = emptyList(),
+    val deals: List<ItemCard> = emptyList(),
+    val recentItems: List<ItemCard> = emptyList(),
+)
+
+data class ItemsResponse(
+    val success: Boolean = false,
+    val items: List<ItemCard> = emptyList(),
+    val pagination: PageInfo? = null,
+)
+
+data class PageInfo(
+    val currentPage: Int = 1,
+    val lastPage: Int = 1,
+    val total: Int = 0,
+)
+
+data class ItemResponse(
+    val success: Boolean = false,
+    val item: ItemDetail? = null,
+    val message: String? = null,
+)
+
+data class SearchItem(
+    val id: Long = 0,
+    val name: String? = null,
+    val displayName: String? = null,
+    val sellingPrice: Double = 0.0,
+    val discountPrice: Double? = null,
+    val imageUrl: String? = null,
+    val stockStatus: String? = null,
+    val category: String? = null,
+    val quantity: Int = 0,
+    val stock: Int = 0,
+)
+
+data class SearchResponse(
+    val items: List<SearchItem> = emptyList(),
+    val exactMatch: Boolean = false,
+    val mode: String? = null,
+    val total: Int = 0,
+)
+
+data class CartLine(
+    val id: Long = 0,
+    val itemId: Long = 0,
+    val name: String? = null,
+    val image: String? = null,
+    val price: Double = 0.0,
+    val quantity: Int = 1,
+    val max: Int? = null,
+    val isPurchasable: Boolean = true,
+    val subtotal: Double = 0.0,
+)
+
+data class CartResponse(
+    val success: Boolean = false,
+    val items: List<CartLine> = emptyList(),
+    val subtotal: Double = 0.0,
+    val count: Int = 0,
+    val message: String? = null,
+)
+
+data class DeliveryLocation(
+    val id: Long = 0,
+    val name: String? = null,
+    val cost: String? = null,
+    val description: String? = null,
+)
+
+data class BankAccount(
+    val bankName: String? = null,
+    val accountName: String? = null,
+    val accountNumber: String? = null,
+)
+
+data class PaymentSettings(
+    val bankName: String? = null,
+    val accountName: String? = null,
+    val accountNumber: String? = null,
+    val bankTransferInstructions: String? = null,
+)
+
+data class CheckoutCart(
+    val itemsCount: Int = 0,
+    val subtotal: Double = 0.0,
+    val isBulkOrder: Boolean = false,
+)
+
+data class CheckoutResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val cart: CheckoutCart? = null,
+    val deliveryLocations: List<DeliveryLocation> = emptyList(),
+    val paymentSettings: PaymentSettings? = null,
+    val bankAccounts: List<BankAccount> = emptyList(),
+    val user: UserAccount? = null,
+)
+
+data class OrderSummary(
+    val id: Long = 0,
+    val status: String? = null,
+    val paymentStatus: String? = null,
+    val paymentMethod: String? = null,
+    val totalAmount: Double = 0.0,
+    val deliveryMethod: String? = null,
+    val itemsCount: Int = 0,
+    val createdAt: String? = null,
+    val itemNames: List<String?> = emptyList(),
+)
+
+data class OrdersResponse(
+    val success: Boolean = false,
+    val orders: List<OrderSummary> = emptyList(),
+)
+
+data class OrderLine(
+    val name: String? = null,
+    val quantity: Int = 0,
+    val priceAtOrder: Double = 0.0,
+    val lineTotal: Double = 0.0,
+)
+
+data class OrderDetail(
+    val id: Long = 0,
+    val status: String? = null,
+    val paymentStatus: String? = null,
+    val paymentMethod: String? = null,
+    val paymentReference: String? = null,
+    val deliveryMethod: String? = null,
+    val deliveryAddress: String? = null,
+    val deliveryLocation: String? = null,
+    val deliveryFee: Double = 0.0,
+    val totalAmount: Double = 0.0,
+    val notes: String? = null,
+    val createdAt: String? = null,
+    val items: List<OrderLine> = emptyList(),
+    val statusSteps: List<String> = emptyList(),
+    val currentStatusIndex: Int? = null,
+    val isCancelled: Boolean = false,
+    val customerName: String? = null,
+    val customerPhone: String? = null,
+)
+
+data class OrderResponse(
+    val success: Boolean = false,
+    val order: OrderDetail? = null,
+    val message: String? = null,
+)
+
+data class PlaceOrderResponse(
+    val success: Boolean = false,
+    val message: String? = null,
+    val orderId: Long? = null,
+    val paymentStatus: String? = null,
+)
+
+data class AppVersionResponse(
+    val success: Boolean = false,
+    val versionCode: Int = 0,
+    val versionName: String? = null,
+    val apkUrl: String? = null,
+    val force: Boolean = true,
+    val changelog: String? = null,
+)
+
+fun ItemCard.label(): String = displayName?.takeIf { it.isNotBlank() } ?: name.orEmpty()
+
+fun ItemDetail.label(): String = displayName?.takeIf { it.isNotBlank() } ?: name.orEmpty()
+
+fun SearchItem.label(): String = displayName?.takeIf { it.isNotBlank() } ?: name.orEmpty()
+
+fun SearchItem.price(): Double = discountPrice ?: sellingPrice
+
+fun ItemCard.availableQty(): Int = when {
+    effectiveQuantity > 0 -> effectiveQuantity
+    quantity > 0 -> quantity
+    maxPurchasableQuantity > 0 -> maxPurchasableQuantity
+    else -> 0
+}
+
+fun ItemDetail.availableQty(): Int = when {
+    effectiveQuantity > 0 -> effectiveQuantity
+    quantity > 0 -> quantity
+    maxPurchasableQuantity > 0 -> maxPurchasableQuantity
+    else -> 0
+}
+
+fun ItemVariation.availableQty(): Int = when {
+    effectiveQuantity > 0 -> effectiveQuantity
+    quantity > 0 -> quantity
+    else -> 0
+}
+
+fun SearchItem.availableQty(): Int = when {
+    quantity > 0 -> quantity
+    stock > 0 -> stock
+    else -> 0
+}
+
+fun SearchItem.toCard(): ItemCard = ItemCard(
+    id = id,
+    name = name,
+    displayName = displayName,
+    categoryName = category,
+    effectivePrice = price(),
+    sellingPrice = sellingPrice,
+    isDiscounted = discountPrice != null,
+    imageUrl = imageUrl,
+    stockStatus = stockStatus,
+    quantity = availableQty(),
+    effectiveQuantity = availableQty(),
+)
+
+fun String?.asImageUrl(): String? {
+    val value = this?.trim().orEmpty()
+    if (value.isEmpty()) return null
+    if (value.startsWith("http://") || value.startsWith("https://")) return value
+    return "https://mdelightsingerstores.com/storage/" + value.trimStart('/')
+}
+
+fun naira(amount: Double): String = "₦%,.0f".format(amount)

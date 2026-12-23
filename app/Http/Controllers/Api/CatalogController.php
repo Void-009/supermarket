@@ -8,6 +8,7 @@ use App\Models\BankAccount;
 use App\Models\Category;
 use App\Models\DeliveryLocation;
 use App\Models\DeliverySetting;
+use App\Models\HeroCollection;
 use App\Models\Item;
 use App\Models\PaymentSettings;
 use App\Models\Setting;
@@ -84,6 +85,7 @@ class CatalogController extends Controller
         return response()->json([
             'success' => true,
             'slideshow' => $slideshow,
+            'hero_collections' => HeroCollection::playingPayload(),
             'categories' => $categories,
             'deals' => $deals->map(fn ($i) => $this->presentItemCard($i))->values(),
             'recent_items' => $recentItems->map(fn ($i) => $this->presentItemCard($i))->values(),
@@ -194,6 +196,9 @@ class CatalogController extends Controller
                 'is_discounted' => $v->isDiscounted(),
                 'image_url' => $this->fullUrl($v->image_url),
                 'is_purchasable_online' => $v->isPurchasableOnline(),
+                'quantity' => (int) $v->effectiveQuantity(),
+                'effective_quantity' => (int) $v->effectiveQuantity(),
+                'stock_status' => $this->effectiveStockStatus($v),
             ])
             ->values();
 

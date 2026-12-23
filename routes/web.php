@@ -39,6 +39,7 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Customer\ComplaintController as CustomerComplaintController;
 use App\Http\Controllers\Customer\OrderController as CustomerOrderController;
 use App\Http\Controllers\FavoriteController;
+use App\Http\Controllers\AppDownloadController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LanguageController;
 use App\Http\Controllers\PaymentController;
@@ -54,6 +55,8 @@ Route::get('/lang/{locale}', [LanguageController::class, 'switch'])->name('lang.
 
 // Public routes
 Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/download', [AppDownloadController::class, 'show'])->name('app.download');
+Route::get('/app', [AppDownloadController::class, 'show']);
 Route::get('/collection/{heroCollection}', [CollectionController::class, 'show'])->name('collection.show');
 
 // Static pages

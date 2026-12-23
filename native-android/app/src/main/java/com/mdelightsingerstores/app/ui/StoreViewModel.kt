@@ -1,0 +1,329 @@
+package com.mdelightsingerstores.app.ui
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.mdelightsingerstores.app.data.AppVersionResponse
+import com.mdelightsingerstores.app.data.CartResponse
+import com.mdelightsingerstores.app.data.CheckoutResponse
+import com.mdelightsingerstores.app.data.HomeResponse
+import com.mdelightsingerstores.app.data.ItemCard
+import com.mdelightsingerstores.app.data.ItemDetail
+import com.mdelightsingerstores.app.data.OrderDetail
+import com.mdelightsingerstores.app.data.OrderSummary
+import com.mdelightsingerstores.app.data.SearchItem
+import com.mdelightsingerstores.app.data.Session
+import com.mdelightsingerstores.app.data.StoreRepository
+import com.mdelightsingerstores.app.data.storeErrorMessage
+import com.mdelightsingerstores.app.update.AppUpdate
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
+    val session: StateFlow<Session> = repo.session.stateIn(viewModelScope, SharingStarted.Eagerly, Session())
+
+    private val _home = MutableStateFlow<HomeResponse?>(repo.cachedHome())
+    val home: StateFlow<HomeResponse?> = _home
+
+    private val _items = MutableStateFlow<List<ItemCard>>(emptyList())
+    val items: StateFlow<List<ItemCard>> = _items
+
+    private val _item = MutableStateFlow<ItemDetail?>(null)
+    val item: StateFlow<ItemDetail?> = _item
+
+    private val _search = MutableStateFlow<List<SearchItem>>(emptyList())
+    val search: StateFlow<List<SearchItem>> = _search
+
+    private val _scanItem = MutableStateFlow<SearchItem?>(null)
+    val scanItem: StateFlow<SearchItem?> = _scanItem
+
+    private val _scanMiss = MutableStateFlow(false)
+    val scanMiss: StateFlow<Boolean> = _scanMiss
+
+    private val _scanCode = MutableStateFlow<String?>(null)
+    val scanCode: StateFlow<String?> = _scanCode
+
+    private val _cart = MutableStateFlow<CartResponse?>(null)
+    val cart: StateFlow<CartResponse?> = _cart
+
+    private val _checkout = MutableStateFlow<CheckoutResponse?>(null)
+    val checkout: StateFlow<CheckoutResponse?> = _checkout
+
+    private val _orders = MutableStateFlow<List<OrderSummary>>(emptyList())
+    val orders: StateFlow<List<OrderSummary>> = _orders
+
+    private val _order = MutableStateFlow<OrderDetail?>(null)
+    val order: StateFlow<OrderDetail?> = _order
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy
+
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError
+
+    private val _fromCache = MutableStateFlow(false)
+    val fromCache: StateFlow<Boolean> = _fromCache
+
+    private val _update = MutableStateFlow<AppVersionResponse?>(null)
+    val update: StateFlow<AppVersionResponse?> = _update
+
+    private val _updating = MutableStateFlow(false)
+    val updating: StateFlow<Boolean> = _updating
+
+    private val copy: Copy get() = copyFor(session.value.language)
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    fun clearAuthError() {
+        _authError.value = null
+    }
+
+    fun setThemeMode(mode: String) {
+        viewModelScope.launch { repo.saveThemeMode(mode) }
+    }
+
+    fun setLanguage(language: String) {
+        viewModelScope.launch { repo.saveLanguage(language) }
+    }
+
+    fun checkForUpdate(context: Context) {
+        viewModelScope.launch {
+            val remote = repo.androidVersion() ?: return@launch
+            if (AppUpdate.needsUpdate(AppUpdate.installedVersionCode(context), remote)) {
+                _update.value = remote
+            }
+        }
+    }
+
+    fun downloadAndInstall(context: Context, onNeedPermission: () -> Unit) {
+        val remote = _update.value ?: return
+        val url = remote.apkUrl ?: return
+        viewModelScope.launch {
+            _updating.value = true
+            try {
+                if (!AppUpdate.canInstall(context)) {
+                    onNeedPermission()
+                    return@launch
+                }
+                val apk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    AppUpdate.downloadApk(context, url)
+                }
+                context.startActivity(AppUpdate.installIntent(context, apk))
+            } catch (error: Exception) {
+                _message.value = error.message ?: copy.updateFailed
+            } finally {
+                _updating.value = false
+            }
+        }
+    }
+
+    fun loadHome(fromPull: Boolean = false) = launch(copy.loadStoreFailed, fromPull) {
+        val online = repo.isOnline()
+        _home.value = repo.home()
+        _fromCache.value = !online
+    }
+
+    fun loadItems(category: String?, query: String?, fromPull: Boolean = false) = launch(copy.loadProductsFailed, fromPull) {
+        val online = repo.isOnline()
+        _items.value = repo.items(category, query?.ifBlank { null }, 1).items
+        _fromCache.value = !online
+    }
+
+    fun loadItem(id: Long) = launch(copy.loadProductFailed) {
+        _item.value = null
+        _item.value = repo.item(id).item
+        _fromCache.value = !repo.isOnline()
+    }
+
+    fun search(query: String, by: String? = null) = launch(copy.searchFailed) {
+        _search.value = repo.search(query, by).items
+    }
+
+    fun suggest(query: String) {
+        viewModelScope.launch {
+            try {
+                _search.value = repo.search(query, suggestionMode(query)).items
+            } catch (_: Exception) {
+                _search.value = emptyList()
+            }
+        }
+    }
+
+    fun clearSearch() {
+        _search.value = emptyList()
+    }
+
+    fun scanBarcode(code: String) = launch(copy.searchFailed) {
+        _scanCode.value = code
+        val match = repo.search(code, "barcode").items.firstOrNull()
+        _scanItem.value = match
+        _scanMiss.value = match == null
+        if (match == null) _message.value = copy.noScanMatch
+    }
+
+    fun clearScan() {
+        _scanItem.value = null
+        _scanMiss.value = false
+        _scanCode.value = null
+    }
+
+    fun login(email: String, password: String, onDone: () -> Unit) = launch(copy.signInFailed) {
+        _authError.value = null
+        val response = repo.login(email, password)
+        if (!response.success) {
+            val text = response.message ?: copy.signInFailed
+            _authError.value = text
+            _message.value = text
+            return@launch
+        }
+        repo.syncSavedPushToken()
+        refreshCart()
+        onDone()
+    }
+
+    fun register(name: String, email: String, password: String, phone: String, onDone: () -> Unit) = launch(copy.registerFailed) {
+        _authError.value = null
+        val response = repo.register(name, email, password, phone)
+        val text = response.message ?: copy.verifyEmailHint
+        _message.value = text
+        if (response.success) {
+            onDone()
+        } else {
+            _authError.value = text
+        }
+    }
+
+    fun logout() = launch(copy.signOutFailed) {
+        repo.logout()
+        _cart.value = null
+        _orders.value = emptyList()
+    }
+
+    fun refreshCart() {
+        if (!session.value.isLoggedIn) {
+            _cart.value = null
+            return
+        }
+        launch(copy.loadCartFailed) { _cart.value = repo.cart() }
+    }
+
+    fun addToCart(itemId: Long, quantity: Int = 1, onNeedLogin: () -> Unit, onDone: (() -> Unit)? = null) {
+        if (!session.value.isLoggedIn) {
+            onNeedLogin()
+            return
+        }
+        launch(copy.addFailed) {
+            repo.addToCart(itemId, quantity.coerceAtLeast(1))
+            _cart.value = repo.cart()
+            _message.value = copy.addedToCart
+            onDone?.invoke()
+        }
+    }
+
+    fun updateQuantity(lineId: Long, quantity: Int) = launch(copy.updateCartFailed) {
+        if (quantity < 1) repo.removeCart(lineId) else repo.updateCart(lineId, quantity)
+        _cart.value = repo.cart()
+    }
+
+    fun loadCheckout() = launch(copy.checkoutFailed) {
+        _checkout.value = repo.checkout()
+    }
+
+    fun placeOrder(
+        name: String,
+        phone: String,
+        method: String,
+        address: String,
+        locationId: String,
+        payment: String,
+        notes: String,
+        onDone: (Long) -> Unit,
+    ) = launch(copy.placeOrderFailed) {
+        val body = mutableMapOf(
+            "customer_name" to name,
+            "customer_phone" to phone,
+            "delivery_method" to method,
+            "payment_method" to payment,
+            "save_account_details" to "1",
+        )
+        if (address.isNotBlank()) body["delivery_address"] = address
+        if (locationId.isNotBlank()) body["delivery_location_id"] = locationId
+        if (notes.isNotBlank()) body["notes"] = notes
+        val placed = repo.placeOrder(body)
+        if (!placed.success || placed.orderId == null) {
+            _message.value = placed.message ?: copy.placeOrderFailed
+            return@launch
+        }
+        _cart.value = repo.cart()
+        onDone(placed.orderId)
+    }
+
+    fun loadOrders() = launch(copy.loadOrdersFailed) {
+        _orders.value = repo.orders().orders
+        _fromCache.value = !repo.isOnline()
+    }
+
+    fun loadOrder(id: Long) = launch(copy.loadOrderFailed) {
+        _order.value = repo.order(id).order
+        _fromCache.value = !repo.isOnline()
+    }
+
+    fun registerPush(token: String) = launch(copy.notificationsFailed) {
+        repo.savePushToken(token)
+        if (session.value.isLoggedIn) _message.value = copy.notificationsOn
+    }
+
+    private fun launch(fallback: String, fromPull: Boolean = false, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            if (fromPull) _refreshing.value = true else _busy.value = true
+            try {
+                block()
+            } catch (error: Exception) {
+                val text = storeErrorMessage(error, copy, repo.isOnline(), fallback)
+                _message.value = text
+                if (fallback == copy.signInFailed || fallback == copy.registerFailed) {
+                    _authError.value = text
+                }
+                if (!repo.isOnline() && repo.hasCachedHome()) {
+                    _fromCache.value = true
+                }
+            } finally {
+                _busy.value = false
+                _refreshing.value = false
+            }
+        }
+    }
+
+    class Factory(private val repo: StoreRepository) : ViewModelProvider.Factory {
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            @Suppress("UNCHECKED_CAST")
+            return StoreViewModel(repo) as T
+        }
+    }
+}
+
+fun suggestionMode(query: String): String? {
+    val trimmed = query.trim()
+    if (trimmed.matches(Regex("^\\d{12,}$"))) return "barcode"
+    if (trimmed.matches(Regex("^\\d{3,5}$"))) return "id"
+    return null
+}
+
+fun shouldSuggest(query: String): Boolean {
+    val trimmed = query.trim()
+    if (trimmed.length >= 2) return true
+    if (trimmed.matches(Regex("^\\d{3,}$"))) return true
+    return false
+}
