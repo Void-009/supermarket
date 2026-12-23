@@ -44,11 +44,20 @@ data class HeroCollectionItemCard(
     val url: String? = null,
 )
 
+data class HeroCollectionLook(
+    val mode: String? = null,
+    val theme: String? = null,
+    val color: String? = null,
+    val image: String? = null,
+    val ink: String? = null,
+)
+
 data class HeroCollectionCard(
     val id: Long = 0,
     val title: String? = null,
     val durationSeconds: Int = 30,
     val url: String? = null,
+    val look: HeroCollectionLook? = null,
     val items: List<HeroCollectionItemCard> = emptyList(),
 )
 
@@ -104,12 +113,59 @@ data class ItemDetail(
 
 data class HomeResponse(
     val success: Boolean = false,
+    val revision: String? = null,
     val slideshow: List<SlideshowSlide> = emptyList(),
     val heroCollections: List<HeroCollectionCard> = emptyList(),
     val categories: List<CategoryCard> = emptyList(),
     val deals: List<ItemCard> = emptyList(),
     val recentItems: List<ItemCard> = emptyList(),
 )
+
+data class CatalogStamp(
+    val revision: String? = null,
+    val count: Int = 0,
+    val pages: Int = 1,
+    val chunk: Int = 2000,
+)
+
+data class CatalogSnapshotPage(
+    val revision: String? = null,
+    val count: Int = 0,
+    val pages: Int = 1,
+    val page: Int = 1,
+    val items: List<List<Any?>> = emptyList(),
+)
+
+data class CatalogRow(
+    val id: Long = 0,
+    val name: String = "",
+    val displayName: String = "",
+    val slug: String = "",
+    val posItemId: String = "",
+    val sellingPrice: Double = 0.0,
+    val discountPrice: Double? = null,
+    val stock: Int = 0,
+    val category: String = "",
+    val categorySlug: String = "",
+    val imageUrl: String? = null,
+    val barcodes: String = "",
+    val stockStatus: String = "",
+) {
+    fun label(): String = displayName.ifBlank { name }
+
+    fun toSearchItem(): SearchItem = SearchItem(
+        id = id,
+        name = name,
+        displayName = displayName.ifBlank { name },
+        sellingPrice = sellingPrice,
+        discountPrice = discountPrice,
+        imageUrl = imageUrl,
+        stockStatus = stockStatus,
+        category = category,
+        quantity = stock,
+        stock = stock,
+    )
+}
 
 data class ItemsResponse(
     val success: Boolean = false,
@@ -261,6 +317,7 @@ data class PlaceOrderResponse(
     val message: String? = null,
     val orderId: Long? = null,
     val paymentStatus: String? = null,
+    val guestToken: String? = null,
 )
 
 data class AppVersionResponse(
@@ -271,6 +328,36 @@ data class AppVersionResponse(
     val force: Boolean = true,
     val changelog: String? = null,
 )
+
+fun List<Any?>.toCatalogRow(): CatalogRow {
+    fun text(index: Int): String = getOrNull(index)?.toString().orEmpty()
+    fun number(index: Int): Double = when (val value = getOrNull(index)) {
+        is Number -> value.toDouble()
+        is String -> value.toDoubleOrNull() ?: 0.0
+        else -> 0.0
+    }
+    val discount = getOrNull(6)
+    return CatalogRow(
+        id = number(0).toLong(),
+        name = text(1),
+        displayName = text(2),
+        slug = text(3),
+        posItemId = text(4),
+        sellingPrice = number(5),
+        discountPrice = when (discount) {
+            null -> null
+            is Number -> discount.toDouble()
+            is String -> discount.toDoubleOrNull()
+            else -> null
+        },
+        stock = number(7).toInt(),
+        category = text(8),
+        categorySlug = text(9),
+        imageUrl = text(10).ifBlank { null },
+        barcodes = text(11),
+        stockStatus = text(12),
+    )
+}
 
 fun ItemCard.label(): String = displayName?.takeIf { it.isNotBlank() } ?: name.orEmpty()
 

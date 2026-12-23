@@ -12,11 +12,47 @@ class OfflineCache(context: Context, private val gson: Gson) {
 
     fun loadHome(): HomeResponse? = read("home.json", HomeResponse::class.java)
 
+    fun saveCatalog(revision: String, rows: List<CatalogRow>) {
+        write("catalog-revision.json", mapOf("revision" to revision))
+        write("catalog.json", rows)
+    }
+
+    fun catalogRevision(): String? {
+        val type = object : TypeToken<Map<String, String>>() {}.type
+        return readType<Map<String, String>>("catalog-revision.json", type)?.get("revision")
+    }
+
+    fun loadCatalog(): List<CatalogRow> {
+        val type = object : TypeToken<List<CatalogRow>>() {}.type
+        return readType("catalog.json", type) ?: emptyList()
+    }
+
+    fun searchCatalog(query: String): List<SearchItem> {
+        val needle = query.trim().lowercase()
+        if (needle.isEmpty()) return emptyList()
+        return loadCatalog()
+            .filter { row ->
+                row.name.lowercase().contains(needle) ||
+                    row.displayName.lowercase().contains(needle) ||
+                    row.posItemId.lowercase().contains(needle) ||
+                    row.barcodes.lowercase().contains(needle) ||
+                    row.category.lowercase().contains(needle)
+            }
+            .map { it.toSearchItem() }
+    }
+
     fun saveItems(key: String, items: List<ItemCard>) = write("items-${safe(key)}.json", items)
 
     fun loadItems(key: String): List<ItemCard>? {
         val type = object : TypeToken<List<ItemCard>>() {}.type
         return readType("items-${safe(key)}.json", type)
+    }
+
+    fun saveSearchHits(query: String, items: List<SearchItem>) = write("search-${safe(query)}.json", items)
+
+    fun loadSearchHits(query: String): List<SearchItem> {
+        val type = object : TypeToken<List<SearchItem>>() {}.type
+        return readType("search-${safe(query)}.json", type) ?: emptyList()
     }
 
     fun saveItem(detail: ItemDetail) = write("item-${detail.id}.json", detail)

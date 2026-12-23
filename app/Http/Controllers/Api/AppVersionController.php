@@ -17,8 +17,8 @@ class AppVersionController extends Controller
 
         return response()->json([
             'success' => true,
-            'version_code' => (int) config('android_app.version_code', 10),
-            'version_name' => (string) config('android_app.version_name', '2.1.3'),
+            'version_code' => (int) config('android_app.version_code', 13),
+            'version_name' => (string) config('android_app.version_name', '2.1.6'),
             'apk_url' => $apkUrl,
             'force' => (bool) config('android_app.force', true),
             'changelog' => (string) config('android_app.changelog', ''),

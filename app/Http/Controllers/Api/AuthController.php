@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Chat;
 use App\Models\User;
+use App\Support\GuestCart;
 use App\Support\RegistrationGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -50,9 +51,10 @@ class AuthController extends Controller
             'is_active' => true,
         ]);
 
-        RegistrationGuard::recordSuccessfulRegistration();
+        RegistrationGuard::recordSuccessfulRegistration($request);
         $user->sendEmailVerificationNotification();
 
+        GuestCart::mergeIntoUser($request, $user);
         $token = $user->createToken('mobile')->plainTextToken;
 
         return response()->json([
@@ -95,6 +97,7 @@ class AuthController extends Controller
             ], 403);
         }
 
+        GuestCart::mergeIntoUser($request, $user);
         $token = $user->createToken('mobile')->plainTextToken;
 
         return response()->json([

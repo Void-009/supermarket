@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\CartItem;
 use App\Models\Item;
+use App\Support\GuestCart;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -12,9 +13,11 @@ class CartController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $cartItems = CartItem::with('item.category')
-            ->forUser($request->user()->id)
-            ->get();
+        if ($missing = $this->missingGuestCart($request)) {
+            return $missing;
+        }
+
+        $cartItems = GuestCart::items($request)->get();
 
         $items = $cartItems->map(fn (CartItem $cartItem) => [
             'id' => $cartItem->id,
@@ -45,6 +48,10 @@ class CartController extends Controller
 
     public function add(Request $request): JsonResponse
     {
+        if ($missing = $this->missingGuestCart($request)) {
+            return $missing;
+        }
+
         $validated = $request->validate([
             'item_id' => 'required|exists:items,id',
             'quantity' => 'required|integer|min:1|max:99',
@@ -56,8 +63,7 @@ class CartController extends Controller
             return response()->json(['success' => false, 'message' => 'Item not available.'], 404);
         }
 
-        $cartQuery = CartItem::forUser($request->user()->id);
-        $cartItem = $cartQuery->where('item_id', $validated['item_id'])->first();
+        $cartItem = GuestCart::items($request)->where('item_id', $validated['item_id'])->first();
         $existingQuantity = $cartItem?->quantity ?? 0;
 
         $max = $item->maxPurchasableQuantity();
@@ -80,8 +86,10 @@ class CartController extends Controller
         if ($cartItem) {
             $cartItem->update(['quantity' => $cartItem->quantity + $validated['quantity']]);
         } else {
+            $user = GuestCart::user($request);
             $cartItem = CartItem::create([
-                'user_id' => $request->user()->id,
+                'user_id' => $user?->id,
+                'session_id' => $user ? null : GuestCart::sessionId($request),
                 'item_id' => $validated['item_id'],
                 'quantity' => $validated['quantity'],
             ]);
@@ -144,20 +152,31 @@ class CartController extends Controller
 
     private function authorizeCartAccess(Request $request, CartItem $cartItem): void
     {
-        if ($cartItem->user_id !== $request->user()->id) {
+        if (! GuestCart::owns($request, $cartItem)) {
             abort(403);
         }
     }
 
+    private function missingGuestCart(Request $request): ?JsonResponse
+    {
+        if (GuestCart::user($request) || GuestCart::sessionId($request)) {
+            return null;
+        }
+
+        return response()->json([
+            'success' => false,
+            'message' => 'A guest cart id is required.',
+        ], 422);
+    }
+
     private function cartCount(Request $request): int
     {
-        return CartItem::forUser($request->user()->id)->sum('quantity');
+        return (int) GuestCart::items($request)->sum('quantity');
     }
 
     private function cartTotal(Request $request): float
     {
-        return round((float) CartItem::with('item')
-            ->forUser($request->user()->id)
+        return round((float) GuestCart::items($request)
             ->get()
             ->sum(fn ($cartItem) => $cartItem->item->effectivePrice() * $cartItem->quantity), 2);
     }

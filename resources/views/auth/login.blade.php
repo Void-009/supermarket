@@ -10,6 +10,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
     <script src="{{ asset('js/lucide.min.js') }}"></script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @if(!empty($turnstileSiteKey))
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+    @endif
     <style>
         body { font-family: 'Inter', sans-serif; }
         .font-poppins { font-family: 'Poppins', sans-serif; }
@@ -155,6 +158,15 @@
                             {{ __('messages.forgot_password') }}
                         </a>
                     </div>
+
+                    @if(!empty($turnstileSiteKey))
+                    <div>
+                        <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}" data-action="login"></div>
+                        @error('challenge')
+                            <p class="text-red-500 text-sm mt-1.5">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    @endif
 
                     {{-- Submit --}}
                     <button

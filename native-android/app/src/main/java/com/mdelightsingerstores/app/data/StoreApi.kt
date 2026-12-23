@@ -19,6 +19,18 @@ interface StoreApi {
     @GET("categories")
     suspend fun categories(): HomeResponse
 
+    @GET("catalog/snapshot")
+    suspend fun catalogStamp(): CatalogStamp
+
+    @GET("catalog/snapshot")
+    suspend fun catalogPage(@Query("page") page: Int): CatalogSnapshotPage
+
+    @GET
+    suspend fun catalogStampAbsolute(@Url url: String): CatalogStamp
+
+    @GET
+    suspend fun catalogPageAbsolute(@Url url: String): CatalogSnapshotPage
+
     @GET("items")
     suspend fun items(
         @Query("category") category: String? = null,
@@ -72,6 +84,9 @@ interface StoreApi {
 
     @GET("orders/{id}")
     suspend fun order(@retrofit2.http.Path("id") id: Long): OrderResponse
+
+    @GET("guest/orders/{id}")
+    suspend fun guestOrder(@retrofit2.http.Path("id") id: Long): OrderResponse
 
     @POST("push/device")
     suspend fun registerDevice(@Body body: Map<String, String>): ApiMessage

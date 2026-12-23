@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +54,26 @@ import com.mdelightsingerstores.app.data.label
 import com.mdelightsingerstores.app.data.naira
 import com.mdelightsingerstores.app.ui.theme.Emerald
 import com.mdelightsingerstores.app.ui.theme.EmeraldSoft
+
+@Composable
+fun QuantityStepper(
+    quantity: Int,
+    available: Int,
+    onChange: (Int) -> Unit,
+) {
+    val max = available.coerceAtLeast(1)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { onChange((quantity - 1).coerceAtLeast(1)) },
+            enabled = quantity > 1,
+        ) { Text("-") }
+        Text("$quantity", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
+        OutlinedButton(
+            onClick = { onChange((quantity + 1).coerceAtMost(max)) },
+            enabled = quantity < max,
+        ) { Text("+") }
+    }
+}
 
 @Composable
 fun ProductImage(
@@ -184,6 +205,10 @@ fun ProductSheet(
     val stock = detail?.stockStatus ?: card.stockStatus
     val available = detail?.availableQty() ?: card.availableQty()
     val out = stock.orEmpty().contains("out", ignoreCase = true) || !purchasable || available <= 0
+    LaunchedEffect(available) {
+        if (available > 0 && qty > available) qty = available
+        if (qty < 1) qty = 1
+    }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -220,12 +245,10 @@ fun ProductSheet(
             }
             if (!out) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { qty = (qty - 1).coerceAtLeast(1) }) { Text("-") }
-                    Text("$qty", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
-                    OutlinedButton(onClick = { qty += 1 }) { Text("+") }
+                    QuantityStepper(qty, available) { qty = it }
                     Spacer(Modifier.weight(1f))
                     Button(
-                        onClick = { onAdd(qty) },
+                        onClick = { onAdd(qty.coerceIn(1, available.coerceAtLeast(1))) },
                         colors = ButtonDefaults.buttonColors(containerColor = Emerald),
                     ) { Text(copy.addToCart) }
                 }

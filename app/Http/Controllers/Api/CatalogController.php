@@ -81,14 +81,22 @@ class CatalogController extends Controller
             ]);
 
         $settings = Setting::pluck('value', 'key')->toArray();
+        $collections = HeroCollection::playingPayload();
+        $dealCards = $deals->map(fn ($i) => $this->presentItemCard($i))->values();
+        $recentCards = $recentItems->map(fn ($i) => $this->presentItemCard($i))->values();
 
         return response()->json([
             'success' => true,
+            'revision' => substr(sha1(json_encode([
+                'slideshow' => $slideshow,
+                'hero_collections' => $collections,
+                'categories' => $categories,
+            ])), 0, 20),
             'slideshow' => $slideshow,
-            'hero_collections' => HeroCollection::playingPayload(),
+            'hero_collections' => $collections,
             'categories' => $categories,
-            'deals' => $deals->map(fn ($i) => $this->presentItemCard($i))->values(),
-            'recent_items' => $recentItems->map(fn ($i) => $this->presentItemCard($i))->values(),
+            'deals' => $dealCards,
+            'recent_items' => $recentCards,
             'settings' => $settings,
         ]);
     }

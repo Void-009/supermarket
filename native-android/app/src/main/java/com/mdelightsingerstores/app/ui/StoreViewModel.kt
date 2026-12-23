@@ -59,6 +59,9 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     private val _order = MutableStateFlow<OrderDetail?>(null)
     val order: StateFlow<OrderDetail?> = _order
 
+    private val _justPlacedOrderId = MutableStateFlow<Long?>(null)
+    val justPlacedOrderId: StateFlow<Long?> = _justPlacedOrderId
+
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy
 
@@ -133,6 +136,12 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         val online = repo.isOnline()
         _home.value = repo.home()
         _fromCache.value = !online
+        if (online) {
+            try {
+                repo.refreshCatalog()
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun loadItems(category: String?, query: String?, fromPull: Boolean = false) = launch(copy.loadProductsFailed, fromPull) {
@@ -153,10 +162,16 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
 
     fun suggest(query: String) {
         viewModelScope.launch {
+            val cached = repo.cachedSearch(query)
+            if (cached.isNotEmpty()) {
+                _search.value = cached
+            }
             try {
                 _search.value = repo.search(query, suggestionMode(query)).items
             } catch (_: Exception) {
-                _search.value = emptyList()
+                if (_search.value.isEmpty()) {
+                    _search.value = cached
+                }
             }
         }
     }
@@ -212,18 +227,10 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     }
 
     fun refreshCart() {
-        if (!session.value.isLoggedIn) {
-            _cart.value = null
-            return
-        }
         launch(copy.loadCartFailed) { _cart.value = repo.cart() }
     }
 
-    fun addToCart(itemId: Long, quantity: Int = 1, onNeedLogin: () -> Unit, onDone: (() -> Unit)? = null) {
-        if (!session.value.isLoggedIn) {
-            onNeedLogin()
-            return
-        }
+    fun addToCart(itemId: Long, quantity: Int = 1, onDone: (() -> Unit)? = null) {
         launch(copy.addFailed) {
             repo.addToCart(itemId, quantity.coerceAtLeast(1))
             _cart.value = repo.cart()
@@ -244,6 +251,7 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     fun placeOrder(
         name: String,
         phone: String,
+        email: String,
         method: String,
         address: String,
         locationId: String,
@@ -256,8 +264,9 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
             "customer_phone" to phone,
             "delivery_method" to method,
             "payment_method" to payment,
-            "save_account_details" to "1",
         )
+        if (email.isNotBlank()) body["customer_email"] = email
+        if (session.value.isLoggedIn) body["save_account_details"] = "1"
         if (address.isNotBlank()) body["delivery_address"] = address
         if (locationId.isNotBlank()) body["delivery_location_id"] = locationId
         if (notes.isNotBlank()) body["notes"] = notes
@@ -267,6 +276,7 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
             return@launch
         }
         _cart.value = repo.cart()
+        _justPlacedOrderId.value = placed.orderId
         onDone(placed.orderId)
     }
 
@@ -317,7 +327,6 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
 fun suggestionMode(query: String): String? {
     val trimmed = query.trim()
     if (trimmed.matches(Regex("^\\d{12,}$"))) return "barcode"
-    if (trimmed.matches(Regex("^\\d{3,5}$"))) return "id"
     return null
 }
 

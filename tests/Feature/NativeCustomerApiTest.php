@@ -62,6 +62,152 @@ class NativeCustomerApiTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_website_login_requires_turnstile_when_keys_are_set(): void
+    {
+        config([
+            'registration.turnstile.site_key' => 'site-key',
+            'registration.turnstile.secret_key' => 'secret-key',
+        ]);
+        Http::fake();
+
+        $user = User::create([
+            'name' => 'Website Customer',
+            'email' => 'web-login@example.com',
+            'password' => bcrypt('Password123'),
+            'role' => 'customer',
+            'is_active' => true,
+        ]);
+        $user->markEmailAsVerified();
+
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('cf-turnstile', false)
+            ->assertSee('site-key', false);
+
+        $this->post('/login', [
+            'email' => 'web-login@example.com',
+            'password' => 'Password123',
+        ])->assertSessionHasErrors('challenge');
+
+        $this->assertGuest();
+        Http::assertNothingSent();
+    }
+
+    public function test_website_login_accepts_a_valid_turnstile_token(): void
+    {
+        config([
+            'registration.turnstile.site_key' => 'site-key',
+            'registration.turnstile.secret_key' => 'secret-key',
+        ]);
+        Http::fake([
+            'https://challenges.cloudflare.com/*' => Http::response(['success' => true]),
+        ]);
+
+        $user = User::create([
+            'name' => 'Website Customer',
+            'email' => 'web-login-ok@example.com',
+            'password' => bcrypt('Password123'),
+            'role' => 'customer',
+            'is_active' => true,
+        ]);
+        $user->markEmailAsVerified();
+
+        $this->post('/login', [
+            'email' => 'web-login-ok@example.com',
+            'password' => 'Password123',
+            'cf-turnstile-response' => 'token-from-widget',
+        ])->assertRedirect(route('home'));
+
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_native_login_does_not_require_turnstile(): void
+    {
+        config([
+            'registration.turnstile.site_key' => 'site-key',
+            'registration.turnstile.secret_key' => 'secret-key',
+        ]);
+        Http::fake();
+
+        $user = User::create([
+            'name' => 'App Customer',
+            'email' => 'native-login@example.com',
+            'password' => bcrypt('Password123'),
+            'role' => 'customer',
+            'is_active' => true,
+        ]);
+        $user->markEmailAsVerified();
+
+        $this->postJson('/api/v1/auth/login', [
+            'email' => 'native-login@example.com',
+            'password' => 'Password123',
+        ], ['X-MDelight-App' => 'android'])
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonStructure(['token']);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_home_keeps_categories_alongside_collections(): void
+    {
+        $category = Category::create([
+            'name' => 'Cooking Oil',
+            'is_active' => true,
+            'show_on_home' => true,
+        ]);
+
+        $first = $this->getJson('/api/v1/home')
+            ->assertOk()
+            ->assertJsonPath('categories.0.name', 'Cooking Oil')
+            ->assertJsonPath('categories.0.id', $category->id);
+
+        $this->assertNotEmpty($first->json('revision'));
+
+        $category->update(['name' => 'Oils']);
+
+        $second = $this->getJson('/api/v1/home')->assertOk();
+        $this->assertSame('Oils', $second->json('categories.0.name'));
+        $this->assertNotSame($first->json('revision'), $second->json('revision'));
+    }
+
+    public function test_text_search_returns_every_match_unless_a_limit_is_requested(): void
+    {
+        $category = Category::create([
+            'name' => 'Oils',
+            'is_active' => true,
+            'show_on_home' => true,
+        ]);
+
+        for ($i = 1; $i <= 12; $i++) {
+            Item::create([
+                'pos_item_id' => (string) (5000 + $i),
+                'name' => "Groundnut Oil 500 $i",
+                'category_id' => $category->id,
+                'cost_price' => 100,
+                'selling_price' => 200 + $i,
+                'quantity' => 4,
+                'is_visible_online' => true,
+            ]);
+        }
+
+        $this->getJson('/api/v1/search?q=oil')
+            ->assertOk()
+            ->assertJsonPath('mode', 'text')
+            ->assertJsonPath('total', 12)
+            ->assertJsonCount(12, 'items');
+
+        $this->getJson('/api/v1/search?q=50')
+            ->assertOk()
+            ->assertJsonPath('mode', 'text')
+            ->assertJsonPath('total', 12);
+
+        $this->getJson('/api/v1/search?q=oil&limit=5')
+            ->assertOk()
+            ->assertJsonCount(5, 'items')
+            ->assertJsonPath('total', 5);
+    }
+
     public function test_verified_customer_can_login_with_email_and_password(): void
     {
         $user = User::create([

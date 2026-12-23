@@ -48,8 +48,31 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('register', function (Request $request) {
-            return Limit::perHour((int) config('registration.per_ip_per_hour', 3))
-                ->by('register-route|'.$request->ip());
+            $native = $request->is('api/*')
+                || strcasecmp((string) $request->headers->get('X-MDelight-App'), 'android') === 0;
+            $max = $native
+                ? (int) config('registration.native_attempts_per_ip_per_hour', 15)
+                : (int) config('registration.attempts_per_ip_per_hour', 10);
+
+            return Limit::perHour(max(1, $max))
+                ->by('register-attempt|'.($native ? 'native' : 'web').'|'.$request->ip())
+                ->response(function (Request $request, array $headers) {
+                    $retry = (int) ($headers['Retry-After'] ?? 60);
+                    $message = \App\Support\RegistrationGuard::retryMessage(
+                        'Too many signup attempts.',
+                        $retry
+                    );
+
+                    if ($request->expectsJson() || $request->is('api/*')) {
+                        return response()->json([
+                            'success' => false,
+                            'message' => $message,
+                            'retry_after' => $retry,
+                        ], 429, $headers);
+                    }
+
+                    return redirect()->back()->withErrors(['email' => $message])->withInput();
+                });
         });
 
         Gate::define('manage_users', function ($user) {

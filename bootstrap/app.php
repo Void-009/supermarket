@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'active' => \App\Http\Middleware\EnsureUserIsActive::class,
             'security.headers' => \App\Http\Middleware\SecurityHeaders::class,
             'ability' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
+            'optional.sanctum' => \App\Http\Middleware\OptionalSanctum::class,
         ]);
         $middleware->appendToGroup('web', \App\Http\Middleware\SetLocale::class);
         $middleware->appendToGroup('web', \App\Http\Middleware\SecurityHeaders::class);
@@ -43,6 +44,21 @@ return Application::configure(basePath: dirname(__DIR__))
                 return redirect()->route('login')->withErrors([
                     'email' => 'Too many sign-in attempts. Wait a minute and try again.',
                 ])->onlyInput('email');
+            }
+
+            if ($request->is('register') || $request->is('api/v1/auth/register')) {
+                $retry = (int) ($e->getHeaders()['Retry-After'] ?? 60);
+                $message = \App\Support\RegistrationGuard::retryMessage('Too many signup attempts.', $retry);
+
+                if ($request->expectsJson() || $request->is('api/*')) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => $message,
+                        'retry_after' => $retry,
+                    ], 429, $e->getHeaders());
+                }
+
+                return redirect()->route('register')->withErrors(['email' => $message])->withInput();
             }
         });
         $exceptions->renderable(function (\Illuminate\Auth\Access\AuthorizationException $e, $request) {

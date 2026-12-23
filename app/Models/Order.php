@@ -15,11 +15,15 @@ class Order extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        "user_id", "customer_name", "customer_phone", "customer_email",
+        "user_id", "guest_token", "customer_name", "customer_phone", "customer_email",
         "delivery_method", "delivery_address", "delivery_location_id", "payment_method", "delivery_fee",
         "is_bulk_order", "delivery_fee_status",
         "status", "total_amount", "payment_status", "payment_reference", "bank_receipt_path",
         "notes", "processed_by", "processed_at",
+    ];
+
+    protected $hidden = [
+        'guest_token',
     ];
 
     protected function casts(): array

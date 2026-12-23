@@ -182,8 +182,8 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
                     NavigationBarItem(route.startsWith("shop"), { nav.navigate("shop") { launchSingleTop = true } }, { Icon(Icons.Default.Storefront, null) }, label = { Text(copy.shop) })
                     NavigationBarItem(route.startsWith("scan"), { nav.navigate("scan") { launchSingleTop = true } }, { Icon(Icons.Default.QrCodeScanner, null) }, label = { Text(copy.scan) })
                     NavigationBarItem(
-                        route.startsWith("cart"),
-                        { nav.navigate(if (session.isLoggedIn) "cart" else "login") },
+                        route.startsWith("cart") || route.startsWith("checkout"),
+                        { nav.navigate("cart") },
                         {
                             BadgedBox(badge = {
                                 val count = cart?.count ?: 0
@@ -230,7 +230,7 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
                         copy = copy,
                         onDismiss = { sheetItem = null },
                         onAdd = { qty ->
-                            viewModel.addToCart(card.id, qty, { nav.navigate("login") }) { sheetItem = null }
+                            viewModel.addToCart(card.id, qty) { sheetItem = null }
                         },
                         onOpenFull = {
                             sheetItem = null
@@ -290,44 +290,7 @@ private fun HomeScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
             }
             if (collections.isNotEmpty()) {
                 item {
-                    val pager = rememberPagerState(pageCount = { collections.size })
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { page ->
-                            val collection = collections[page]
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .background(Brush.linearGradient(listOf(Color(0xFF064E3B), Navy)), RoundedCornerShape(20.dp))
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Text(collection.title.orEmpty(), color = Color.White, fontWeight = FontWeight.Bold)
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(collection.items) { entry ->
-                                        Card(
-                                            Modifier.width(132.dp).clickable {
-                                                onOpen(
-                                                    ItemCard(
-                                                        id = entry.id,
-                                                        name = entry.name,
-                                                        displayName = entry.name,
-                                                        imageUrl = entry.image,
-                                                    ),
-                                                )
-                                            },
-                                            shape = RoundedCornerShape(14.dp),
-                                        ) {
-                                            Column(Modifier.padding(8.dp)) {
-                                                ProductImage(entry.image, entry.name.orEmpty(), Modifier.fillMaxWidth().height(84.dp))
-                                                Text(entry.name.orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                                                Text(entry.price.orEmpty(), color = Emerald, fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    HeroCollectionDeck(collections, onOpen)
                 }
             }
             if (slides.isEmpty() && collections.isEmpty()) {
@@ -452,14 +415,10 @@ private fun ItemScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
         Text("${copy.availableQty}: ${detail.availableQty()}", fontWeight = FontWeight.Medium)
         if (!detail.description.isNullOrBlank()) Text(detail.description)
         if (detail.isPurchasableOnline) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { qty = (qty - 1).coerceAtLeast(1) }) { Text("-") }
-                Text("$qty", fontWeight = FontWeight.Bold)
-                OutlinedButton(onClick = { qty += 1 }) { Text("+") }
-            }
+            QuantityStepper(qty, detail.availableQty()) { qty = it }
         }
         Button(
-            onClick = { viewModel.addToCart(detail.id, qty, { nav.navigate("login") }) },
+            onClick = { viewModel.addToCart(detail.id, qty.coerceIn(1, detail.availableQty().coerceAtLeast(1))) },
             enabled = detail.isPurchasableOnline,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(containerColor = Emerald),
@@ -571,6 +530,7 @@ private fun ScanScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(copy.cameraNeeded) }
         }
         val item = scanItem
+        var scanQty by remember(item?.id) { mutableIntStateOf(1) }
         if (item != null || scanMiss) {
             Card(
                 Modifier.fillMaxWidth().padding(12.dp),
@@ -579,6 +539,8 @@ private fun ScanScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (item != null) {
+                        val available = item.availableQty()
+                        val canAdd = available > 0 && !item.stockStatus.orEmpty().contains("out", ignoreCase = true)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ProductImage(item.imageUrl, item.label(), Modifier.size(64.dp))
                             Spacer(Modifier.width(12.dp))
@@ -586,17 +548,22 @@ private fun ScanScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
                                 Text(item.label(), fontWeight = FontWeight.Bold)
                                 Text(naira(item.price()), color = Emerald, fontWeight = FontWeight.Bold)
                                 Text(
-                                    if (item.stockStatus.orEmpty().contains("out", ignoreCase = true)) copy.outOfStock else copy.inStock,
+                                    if (!canAdd) copy.outOfStock else copy.inStock,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                Text("${copy.availableQty}: ${item.availableQty()}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${copy.availableQty}: $available", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                        if (canAdd) {
+                            Text(copy.quantity, fontWeight = FontWeight.SemiBold)
+                            QuantityStepper(scanQty, available) { scanQty = it }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
-                                    viewModel.addToCart(item.id, 1, { nav.navigate("login") }) { rearm() }
+                                    viewModel.addToCart(item.id, scanQty.coerceIn(1, available.coerceAtLeast(1))) { rearm() }
                                 },
+                                enabled = canAdd,
                                 colors = ButtonDefaults.buttonColors(containerColor = Emerald),
                                 modifier = Modifier.weight(1f),
                             ) { Text(copy.addToCart) }
@@ -661,6 +628,7 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
     LaunchedEffect(Unit) { viewModel.loadCheckout() }
     var name by remember { mutableStateOf(session.name) }
     var phone by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf(session.email) }
     var method by remember { mutableStateOf("pickup") }
     var address by remember { mutableStateOf("") }
     var locationId by remember { mutableStateOf("") }
@@ -670,14 +638,19 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
         checkout?.user?.let {
             if (name.isBlank()) name = it.name.orEmpty()
             if (phone.isBlank()) phone = it.phone.orEmpty()
+            if (email.isBlank()) email = it.email.orEmpty()
             if (address.isBlank()) address = it.address.orEmpty()
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(copy.checkout, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (!session.isLoggedIn) {
+            Text(copy.guestCheckoutHint, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         Text("${copy.subtotal} ${naira(checkout?.cart?.subtotal ?: 0.0)}")
         OutlinedTextField(name, { name = it }, label = { Text(copy.name) }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(phone, { phone = it }, label = { Text(copy.phone) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(email, { email = it }, label = { Text(copy.emailOptional) }, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(method == "pickup", { method = "pickup" }, { Text(copy.pickup) })
             FilterChip(method == "delivery", { method = "delivery" }, { Text(copy.delivery) })
@@ -700,7 +673,7 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
         OutlinedTextField(notes, { notes = it }, label = { Text(copy.notes) }, modifier = Modifier.fillMaxWidth())
         Button(
             onClick = {
-                viewModel.placeOrder(name, phone, method, address, locationId, payment, notes) { orderId ->
+                viewModel.placeOrder(name, phone, email, method, address, locationId, payment, notes) { orderId ->
                     nav.navigate("order/$orderId")
                 }
             },
@@ -716,7 +689,10 @@ private fun LoginScreen(viewModel: StoreViewModel, nav: NavHostController, copy:
     var password by remember { mutableStateOf("") }
     val authError by viewModel.authError.collectAsState()
     LaunchedEffect(Unit) { viewModel.clearAuthError() }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Text(copy.signIn, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         OutlinedTextField(
             email,
@@ -742,16 +718,32 @@ private fun RegisterScreen(viewModel: StoreViewModel, nav: NavHostController, co
     var password by remember { mutableStateOf("") }
     val authError by viewModel.authError.collectAsState()
     LaunchedEffect(Unit) { viewModel.clearAuthError() }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Text(copy.createAccount, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         OutlinedTextField(name, { name = it; viewModel.clearAuthError() }, label = { Text(copy.name) }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(email, { email = it; viewModel.clearAuthError() }, label = { Text(copy.email) }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(phone, { phone = it; viewModel.clearAuthError() }, label = { Text(copy.phone) }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            email,
+            { email = it; viewModel.clearAuthError() },
+            label = { Text(copy.email) },
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+        )
+        OutlinedTextField(
+            phone,
+            { phone = it; viewModel.clearAuthError() },
+            label = { Text(copy.phone) },
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
+        )
         OutlinedTextField(password, { password = it; viewModel.clearAuthError() }, label = { Text(copy.password) }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         if (!authError.isNullOrBlank()) {
             Text(authError.orEmpty(), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
         }
         Button(onClick = { viewModel.register(name, email, password, phone) { nav.navigate("login") } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text(copy.register) }
+        TextButton(onClick = { nav.navigate("login") }) { Text(copy.alreadyHaveAccount) }
         Text(copy.verifyEmailHint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -776,7 +768,10 @@ private fun AccountScreen(viewModel: StoreViewModel, nav: NavHostController, cop
         if (!session.isLoggedIn) {
             Text(copy.signInPrompt)
             Button(onClick = { nav.navigate("login") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text(copy.signIn) }
-            TextButton(onClick = { nav.navigate("register") }) { Text(copy.createAccount) }
+            Button(onClick = { nav.navigate("register") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text(copy.createAccount) }
+            session.lastGuestOrder?.let { guestOrder ->
+                Button(onClick = { nav.navigate("order/${guestOrder.orderId}") }, modifier = Modifier.fillMaxWidth()) { Text(copy.lastGuestOrder) }
+            }
         } else {
             Text(session.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(session.email)
@@ -822,12 +817,17 @@ private fun OrdersScreen(viewModel: StoreViewModel, nav: NavHostController, copy
 @Composable
 private fun OrderScreen(viewModel: StoreViewModel, copy: Copy, id: Long) {
     val order by viewModel.order.collectAsState()
+    val justPlaced by viewModel.justPlacedOrderId.collectAsState()
     LaunchedEffect(id) { viewModel.loadOrder(id) }
     val detail = order
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (detail == null) {
             Text(copy.loadingOrder)
         } else {
+            if (justPlaced == detail.id) {
+                Text(copy.orderPlaced, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Emerald)
+                Text(copy.thankYouOrder)
+            }
             Text("${copy.order} #${detail.id}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("${copy.status}: ${detail.status}")
             if (detail.statusSteps.isNotEmpty() && !detail.isCancelled) {

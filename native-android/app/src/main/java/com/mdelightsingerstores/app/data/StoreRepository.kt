@@ -25,12 +25,23 @@ class StoreRepository(context: Context) {
     private val cache = OfflineCache(appContext, gson)
 
     private val authInterceptor = Interceptor { chain ->
-        val token = kotlinx.coroutines.runBlocking { sessionStore.session.first().token }
+        val current = kotlinx.coroutines.runBlocking {
+            sessionStore.ensureGuestCartToken()
+            sessionStore.session.first()
+        }
         val builder = chain.request().newBuilder()
             .header("Accept", "application/json")
             .header("X-MDelight-App", "android")
-        if (token.isNotBlank()) {
-            builder.header("Authorization", "Bearer $token")
+        if (current.guestCartToken.isNotBlank()) {
+            builder.header("X-Guest-Cart", current.guestCartToken)
+        }
+        if (current.token.isNotBlank()) {
+            builder.header("Authorization", "Bearer ${current.token}")
+        }
+        val guestOrderId = chain.request().url.pathSegments.lastOrNull()?.toLongOrNull()
+        val guestToken = guestOrderId?.let { sessionStore.guestOrderToken(it, current) }
+        if (!guestToken.isNullOrBlank() && chain.request().url.encodedPath.contains("/guest/orders/")) {
+            builder.header("X-Guest-Order", guestToken)
         }
         chain.proceed(builder.build())
     }
@@ -41,7 +52,7 @@ class StoreRepository(context: Context) {
             OkHttpClient.Builder()
                 .addInterceptor(authInterceptor)
                 .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(45, TimeUnit.SECONDS)
                 .writeTimeout(20, TimeUnit.SECONDS)
                 .build(),
         )
@@ -51,13 +62,65 @@ class StoreRepository(context: Context) {
 
     suspend fun home(): HomeResponse {
         return try {
-            api.home().also { cache.saveHome(it) }
+            val remote = api.home()
+            val cached = cache.loadHome()
+            val merged = if (remote.categories.isEmpty()) {
+                val extra = try {
+                    api.categories().categories
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                remote.copy(categories = extra)
+            } else {
+                remote
+            }
+            if (cached == null || cached.revision.isNullOrBlank() || cached.revision != merged.revision || cached != merged) {
+                cache.saveHome(merged)
+            }
+            merged
         } catch (error: Exception) {
             cache.loadHome() ?: throw error
         }
     }
 
     fun cachedHome(): HomeResponse? = cache.loadHome()
+
+    suspend fun refreshCatalog() {
+        val stamp = catalogStamp()
+        val revision = stamp.revision.orEmpty()
+        if (revision.isNotBlank() && revision == cache.catalogRevision() && cache.loadCatalog().isNotEmpty()) {
+            return
+        }
+        val rows = mutableListOf<CatalogRow>()
+        val pages = stamp.pages.coerceAtLeast(1)
+        for (page in 1..pages) {
+            val snapshot = catalogPage(page)
+            snapshot.items.forEach { row -> rows.add(row.toCatalogRow()) }
+        }
+        if (revision.isNotBlank()) {
+            cache.saveCatalog(revision, rows)
+        }
+    }
+
+    private suspend fun catalogStamp(): CatalogStamp {
+        return try {
+            api.catalogStamp()
+        } catch (error: HttpException) {
+            if (error.code() != 404) throw error
+            api.catalogStampAbsolute("https://mdelightsingerstores.com/api/catalog/snapshot")
+        }
+    }
+
+    private suspend fun catalogPage(page: Int): CatalogSnapshotPage {
+        return try {
+            api.catalogPage(page)
+        } catch (error: HttpException) {
+            if (error.code() != 404) throw error
+            api.catalogPageAbsolute("https://mdelightsingerstores.com/api/catalog/snapshot?page=$page")
+        }
+    }
+
+    fun cachedSearch(query: String): List<SearchItem> = cache.searchCatalog(query)
 
     suspend fun items(category: String?, search: String?, page: Int): ItemsResponse {
         val key = listOf(category.orEmpty(), search.orEmpty(), page.toString()).joinToString("|")
@@ -79,12 +142,30 @@ class StoreRepository(context: Context) {
     }
 
     suspend fun search(query: String, by: String?): SearchResponse {
+        val textSearch = by.isNullOrBlank()
         return try {
-            api.search(query, by, if (by == null) 12 else 5)
+            val remote = api.search(query, by, if (textSearch) null else 1)
+            if (remote.items.isNotEmpty()) {
+                cache.saveSearchHits(query, remote.items)
+            }
+            remote
         } catch (error: HttpException) {
-            if (error.code() != 404) throw error
+            if (error.code() != 404) {
+                val local = localSearch(query)
+                if (local.isNotEmpty()) return SearchResponse(items = local, total = local.size, mode = by ?: "text")
+                throw error
+            }
             fallbackSearch(query, by)
+        } catch (error: Exception) {
+            val local = localSearch(query)
+            if (local.isNotEmpty()) SearchResponse(items = local, total = local.size, mode = by ?: "text") else throw error
         }
+    }
+
+    private fun localSearch(query: String): List<SearchItem> {
+        val catalog = cache.searchCatalog(query)
+        if (catalog.isNotEmpty()) return catalog
+        return cache.loadSearchHits(query)
     }
 
     private suspend fun fallbackSearch(query: String, by: String?): SearchResponse {
@@ -92,9 +173,14 @@ class StoreRepository(context: Context) {
             append("https://mdelightsingerstores.com/api/search?q=")
             append(java.net.URLEncoder.encode(query, Charsets.UTF_8.name()))
             if (!by.isNullOrBlank()) append("&by=").append(by)
-            append("&limit=").append(if (by == null) 12 else 5)
+            if (!by.isNullOrBlank()) append("&limit=1")
         }
-        return api.searchAbsolute(url)
+        return try {
+            api.searchAbsolute(url)
+        } catch (error: Exception) {
+            val local = localSearch(query)
+            if (local.isNotEmpty()) SearchResponse(items = local, total = local.size, mode = by ?: "text") else throw error
+        }
     }
 
     suspend fun login(email: String, password: String): AuthResponse {
@@ -133,7 +219,15 @@ class StoreRepository(context: Context) {
     suspend fun updateCart(lineId: Long, quantity: Int) = api.updateCart(lineId, mapOf("quantity" to quantity))
     suspend fun removeCart(lineId: Long) = api.removeCart(lineId)
     suspend fun checkout() = api.checkout()
-    suspend fun placeOrder(body: Map<String, String>) = api.placeOrder(body)
+    suspend fun placeOrder(body: Map<String, String>): PlaceOrderResponse {
+        val placed = api.placeOrder(body)
+        val orderId = placed.orderId
+        val guestToken = placed.guestToken
+        if (placed.success && orderId != null && !guestToken.isNullOrBlank()) {
+            sessionStore.saveGuestOrder(orderId, guestToken)
+        }
+        return placed
+    }
 
     suspend fun orders(): OrdersResponse {
         val email = sessionStore.session.first().email
@@ -146,7 +240,11 @@ class StoreRepository(context: Context) {
     }
 
     suspend fun order(id: Long): OrderResponse {
-        val email = sessionStore.session.first().email
+        val current = sessionStore.session.first()
+        if (!current.isLoggedIn) {
+            return api.guestOrder(id)
+        }
+        val email = current.email
         return try {
             api.order(id).also { response -> response.order?.let { cache.saveOrder(email, it) } }
         } catch (error: Exception) {

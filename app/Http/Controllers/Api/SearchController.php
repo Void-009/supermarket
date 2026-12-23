@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\DB;
 class SearchController extends Controller
 {
     /**
-     * Barcode first, then item ID. The client sends `by` so we can skip the
-     * expensive full-table LIKE fallbacks entirely for numeric input.
+     * Barcode first. The client can send `by=id` or `by=code` for an exact
+     * lookup. Plain words and numbers search names and return every match.
      */
     public function search(Request $request): JsonResponse
     {
@@ -176,8 +176,8 @@ class SearchController extends Controller
      * Decide how a query should be interpreted.
      *
      * 12+ digits  -> barcode
-     * 3-5 digits  -> item ID
-     * anything else -> free text (name / partial barcode)
+     * explicit by=id or by=code stays an exact lookup
+     * words and shorter numbers stay text so every name or code match is returned
      */
     private function resolveMode(?string $by, string $query): string
     {
@@ -187,10 +187,6 @@ class SearchController extends Controller
 
         if (preg_match("/^\d{12,}$/", $query)) {
             return "barcode";
-        }
-
-        if (preg_match("/^\d{3,5}$/", $query)) {
-            return "id";
         }
 
         return "text";

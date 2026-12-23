@@ -3,18 +3,30 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Support\RegistrationGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
     public function showLoginForm()
     {
-        return view('auth.login');
+        return view('auth.login', [
+            'turnstileSiteKey' => RegistrationGuard::turnstileEnabled()
+                ? config('registration.turnstile.site_key')
+                : null,
+        ]);
     }
 
     public function login(Request $request)
     {
+        try {
+            RegistrationGuard::assertWebLogin($request);
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors())->onlyInput('email');
+        }
+
         $credentials = $request->validate([
             'email' => 'required|email',
             'password' => 'required',
@@ -62,4 +74,3 @@ class LoginController extends Controller
         return redirect()->route('home');
     }
 }
-

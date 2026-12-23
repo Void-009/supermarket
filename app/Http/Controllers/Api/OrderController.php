@@ -31,11 +31,27 @@ class OrderController extends Controller
         ]);
     }
 
+    public function guestShow(Request $request, Order $order): JsonResponse
+    {
+        $token = trim((string) $request->header('X-Guest-Order', $request->query('token', '')));
+        if ($order->user_id || $token === '' || ! hash_equals((string) $order->guest_token, hash('sha256', $token))) {
+            return response()->json(['success' => false, 'message' => 'This is not your order.'], 403);
+        }
+
+        return $this->showPayload($order);
+    }
+
     public function show(Request $request, Order $order): JsonResponse
     {
         if ($order->user_id !== $request->user()->id) {
             return response()->json(['success' => false, 'message' => 'This is not your order.'], 403);
         }
+
+        return $this->showPayload($order);
+    }
+
+    private function showPayload(Order $order): JsonResponse
+    {
 
         $order->load(['items.item', 'payment', 'deliveryLocation', 'complaints']);
 

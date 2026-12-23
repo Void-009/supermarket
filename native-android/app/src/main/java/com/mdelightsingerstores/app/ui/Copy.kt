@@ -116,6 +116,12 @@ data class Copy(
     val suggestions: String,
     val orderHistory: String,
     val placedOn: String,
+    val alreadyHaveAccount: String,
+    val emailOptional: String,
+    val guestCheckoutHint: String,
+    val lastGuestOrder: String,
+    val orderPlaced: String,
+    val thankYouOrder: String,
 )
 
 val EnglishCopy = Copy(
@@ -173,7 +179,7 @@ val EnglishCopy = Copy(
     signOut = "Sign out",
     myOrders = "My orders",
     enableNotifications = "Enable notifications",
-    signInPrompt = "Sign in to shop and get order alerts.",
+    signInPrompt = "Sign in to see full order history and get order alerts.",
     settings = "Settings",
     theme = "Theme",
     themeSystem = "System",
@@ -234,6 +240,12 @@ val EnglishCopy = Copy(
     suggestions = "Suggestions",
     orderHistory = "Order history",
     placedOn = "Placed",
+    alreadyHaveAccount = "Already have an account? Sign in",
+    emailOptional = "Email (optional)",
+    guestCheckoutHint = "You can place this order without an account.",
+    lastGuestOrder = "View last order",
+    orderPlaced = "Order placed successfully!",
+    thankYouOrder = "Thank you for your order.",
 )
 
 val HausaCopy = Copy(
@@ -291,7 +303,7 @@ val HausaCopy = Copy(
     signOut = "Fita",
     myOrders = "Ododi Na",
     enableNotifications = "Kunna sanarwa",
-    signInPrompt = "Shiga don siyayya da samun sanarwar oda.",
+    signInPrompt = "Shiga don ganin duk ododi da samun sanarwar oda.",
     settings = "Saituna",
     theme = "Jigo",
     themeSystem = "Na waya",
@@ -352,6 +364,12 @@ val HausaCopy = Copy(
     suggestions = "Shawarwari",
     orderHistory = "Tarihin oda",
     placedOn = "An yi",
+    alreadyHaveAccount = "Kana da asusu? Shiga",
+    emailOptional = "Imel (ba dole ba)",
+    guestCheckoutHint = "Za ka iya yin wannan oda ba tare da asusu ba.",
+    lastGuestOrder = "Duba oda ta ƙarshe",
+    orderPlaced = "An yi oda cikin nasara!",
+    thankYouOrder = "Na gode da odar ka.",
 )
 
 fun copyFor(language: String): Copy = if (language == "ha") HausaCopy else EnglishCopy

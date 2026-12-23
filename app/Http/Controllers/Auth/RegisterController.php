@@ -53,7 +53,7 @@ class RegisterController extends Controller
             'is_active' => true,
         ]);
 
-        RegistrationGuard::recordSuccessfulRegistration();
+        RegistrationGuard::recordSuccessfulRegistration($request);
 
         $user->sendEmailVerificationNotification();
 

@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\BankAccount;
-use App\Models\CartItem;
 use App\Models\DeliveryLocation;
 use App\Models\DeliverySetting;
 use App\Models\Order;
@@ -12,6 +11,7 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\PaymentSettings;
 use App\Models\User;
+use App\Support\GuestCart;
 use App\Events\OrderCreated;
 use App\Notifications\NewOrderReceived;
 use Illuminate\Http\JsonResponse;
@@ -24,9 +24,15 @@ class CheckoutController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $cartItems = CartItem::with('item.category')
-            ->forUser($request->user()->id)
-            ->get();
+        $user = GuestCart::user($request);
+        if (! $user && ! GuestCart::sessionId($request)) {
+            return response()->json(['success' => false, 'message' => 'A guest cart id is required.'], 422);
+        }
+        if ($user && ! $user->hasVerifiedEmail()) {
+            return response()->json(['success' => false, 'message' => 'Please verify your email before placing an order.'], 403);
+        }
+
+        $cartItems = GuestCart::items($request)->get();
 
         $total = $cartItems->sum(fn ($cartItem) => $cartItem->item->effectivePrice() * $cartItem->quantity);
         $totalQuantity = $cartItems->sum('quantity');
@@ -52,17 +58,25 @@ class CheckoutController extends Controller
                 ->get(['id', 'name', 'cost', 'motorcycle_rate', 'truck_rate', 'description']),
             'payment_settings' => PaymentSettings::getActive(),
             'bank_accounts' => BankAccount::getActive(),
-            'user' => [
-                'name' => $request->user()->name,
-                'phone' => $request->user()->phone,
-                'email' => $request->user()->email,
-                'address' => $request->user()->address,
-            ],
+            'user' => $user ? [
+                'name' => $user->name,
+                'phone' => $user->phone,
+                'email' => $user->email,
+                'address' => $user->address,
+            ] : null,
         ]);
     }
 
     public function placeOrder(Request $request): JsonResponse
     {
+        $user = GuestCart::user($request);
+        if (! $user && ! GuestCart::sessionId($request)) {
+            return response()->json(['success' => false, 'message' => 'A guest cart id is required.'], 422);
+        }
+        if ($user && ! $user->hasVerifiedEmail()) {
+            return response()->json(['success' => false, 'message' => 'Please verify your email before placing an order.'], 403);
+        }
+
         $showFeeSelector = DeliverySetting::showDeliveryFeeSelector();
 
         $rules = [
@@ -82,9 +96,7 @@ class CheckoutController extends Controller
 
         $validated = $request->validate($rules);
 
-        $cartItems = CartItem::with('item')
-            ->forUser($request->user()->id)
-            ->get();
+        $cartItems = GuestCart::items($request)->get();
 
         if ($cartItems->isEmpty()) {
             return response()->json(['success' => false, 'message' => 'Your cart is empty.'], 422);
@@ -138,12 +150,15 @@ class CheckoutController extends Controller
 
         $subtotal = $cartItems->sum(fn ($cartItem) => $cartItem->item->effectivePrice() * $cartItem->quantity);
 
-        $order = DB::transaction(function () use ($request, $validated, $cartItems, $subtotal, $deliveryFee, $deliveryLocationId, $isBulkOrder, $deliveryFeeStatus) {
+        $guestToken = $user ? null : GuestCart::newOrderToken();
+
+        $order = DB::transaction(function () use ($request, $validated, $cartItems, $subtotal, $deliveryFee, $deliveryLocationId, $isBulkOrder, $deliveryFeeStatus, $user, $guestToken) {
             $paymentReference = 'ORD-' . strtoupper(Str::random(10));
             $paymentStatus = $validated['payment_method'] === 'bank_transfer' ? 'pending' : 'verified';
 
             $order = Order::create([
-                'user_id' => $request->user()->id,
+                'user_id' => $user?->id,
+                'guest_token' => $guestToken ? hash('sha256', $guestToken) : null,
                 'customer_name' => $validated['customer_name'],
                 'customer_phone' => $validated['customer_phone'],
                 'customer_email' => $validated['customer_email'] ?? null,
@@ -185,7 +200,7 @@ class CheckoutController extends Controller
         // The email is intentionally left alone: it is the login identity and
         // may differ from the contact email used for this particular order.
         try {
-            if ($request->boolean('save_account_details')) {
+            if ($user && $request->boolean('save_account_details')) {
                 $updates = [
                     'name' => $validated['customer_name'],
                     'phone' => $validated['customer_phone'],
@@ -195,13 +210,13 @@ class CheckoutController extends Controller
                     $updates['address'] = $validated['delivery_address'];
                 }
 
-                $request->user()->update($updates);
+                $user->update($updates);
             }
         } catch (\Throwable $e) {
             report($e);
         }
 
-        CartItem::forUser($request->user()->id)->delete();
+        GuestCart::items($request)->delete();
 
         $this->alertStaffAboutNewOrder($order);
 
@@ -216,6 +231,7 @@ class CheckoutController extends Controller
             'message' => 'Order placed successfully!',
             'order_id' => $order->id,
             'payment_status' => $order->payment_status,
+            'guest_token' => $guestToken,
         ], 201);
     }
 

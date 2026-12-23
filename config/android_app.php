@@ -6,9 +6,9 @@ return [
     | Customer Android app hosted on this site. The native app compares
     | version_code on launch and blocks use until a newer APK is installed.
     */
-    'version_code' => (int) env('ANDROID_APP_VERSION_CODE', 10),
+    'version_code' => (int) env('ANDROID_APP_VERSION_CODE', 13),
 
-    'version_name' => (string) env('ANDROID_APP_VERSION_NAME', '2.1.3'),
+    'version_name' => (string) env('ANDROID_APP_VERSION_NAME', '2.1.6'),
 
     'apk_url' => env('ANDROID_APP_APK_URL', ''),
 
@@ -18,7 +18,7 @@ return [
 
     'changelog' => (string) env(
         'ANDROID_APP_CHANGELOG',
-        'Account signup and sign-in fixes, home collections, stock quantities, search suggestions, offline orders, and in-app updates.'
+        'Guest checkout, home collection animation, scan quantity controls, signup throttle message, and full search suggestions.'
     ),
 
 ];

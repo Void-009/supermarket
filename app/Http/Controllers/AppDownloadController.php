@@ -15,7 +15,7 @@ class AppDownloadController extends Controller
         return view('pages.app-download', [
             'apkUrl' => $apkUrl,
             'apkAvailable' => $configuredUrl !== '' || is_file(public_path($apkPath)),
-            'versionName' => (string) config('android_app.version_name', '2.1.3'),
+            'versionName' => (string) config('android_app.version_name', '2.1.6'),
             'changelog' => (string) config('android_app.changelog', ''),
         ]);
     }

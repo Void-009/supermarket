@@ -68,6 +68,80 @@ class RegistrationProtectionTest extends TestCase
         Notification::assertSentTo($user, \App\Notifications\VerifyEmail::class);
     }
 
+    public function test_failed_retries_do_not_block_a_first_successful_signup(): void
+    {
+        Notification::fake();
+        config([
+            'registration.per_ip_per_hour' => 1,
+            'registration.native_attempts_per_ip_per_hour' => 20,
+        ]);
+
+        for ($attempt = 0; $attempt < 4; $attempt++) {
+            $this->postJson('/api/v1/auth/register', [
+                'name' => '',
+                'email' => 'not-an-email',
+                'password' => 'short',
+                'password_confirmation' => 'short',
+            ])->assertStatus(422);
+        }
+
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'First Customer',
+            'email' => 'first-customer@example.com',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('users', ['email' => 'first-customer@example.com']);
+    }
+
+    public function test_register_throttle_includes_retry_timing(): void
+    {
+        config(['registration.native_attempts_per_ip_per_hour' => 1]);
+
+        $this->postJson('/api/v1/auth/register', [
+            'name' => '',
+            'email' => '',
+            'password' => '',
+            'password_confirmation' => '',
+        ])->assertStatus(422);
+
+        $blocked = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Blocked',
+            'email' => 'blocked@example.com',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
+        ])->assertStatus(429);
+
+        $this->assertFalse($blocked->json('success'));
+        $this->assertStringContainsString('Try again in', (string) $blocked->json('message'));
+        $this->assertGreaterThan(0, (int) $blocked->json('retry_after'));
+        $this->assertDatabaseMissing('users', ['email' => 'blocked@example.com']);
+    }
+
+    public function test_successful_signup_cap_still_blocks_extra_accounts(): void
+    {
+        Notification::fake();
+        config(['registration.per_ip_per_hour' => 1]);
+
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'One Account',
+            'email' => 'one-account@example.com',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
+        ])->assertCreated();
+
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Two Account',
+            'email' => 'two-account@example.com',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
+        ])->assertStatus(422)
+            ->assertJsonPath('message', fn ($message) => is_string($message) && str_contains($message, 'Try again in'));
+
+        $this->assertDatabaseMissing('users', ['email' => 'two-account@example.com']);
+    }
+
     public function test_api_register_does_not_require_turnstile_when_keys_are_set(): void
     {
         Notification::fake();

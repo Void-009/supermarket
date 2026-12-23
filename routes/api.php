@@ -50,6 +50,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::get('/app/android', [AppVersionController::class, 'android']);
     Route::get('/home', [CatalogController::class, 'home']);
     Route::get('/categories', [CatalogController::class, 'categories']);
+    Route::get('/catalog/snapshot', [\App\Http\Controllers\Api\CatalogSnapshotController::class, 'show'])
+        ->middleware('throttle:180,1');
     Route::get('/items', [CatalogController::class, 'items']);
     Route::get('/items/{item}', [CatalogController::class, 'show']);
     Route::get('/search', [SearchController::class, 'search'])->middleware('throttle:60,1');
@@ -62,6 +64,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
 
+    // Guest checkout matches the website: cart and order placement work
+    // without an account. A signed-in token still attaches the cart to the user.
+    Route::middleware('optional.sanctum')->group(function () {
+        Route::get('/cart', [CartController::class, 'index']);
+        Route::post('/cart', [CartController::class, 'add'])->middleware('throttle:30,1');
+        Route::patch('/cart/{cartItem}', [CartController::class, 'update'])->middleware('throttle:30,1');
+        Route::delete('/cart/{cartItem}', [CartController::class, 'remove']);
+        Route::get('/checkout', [CheckoutController::class, 'index']);
+        Route::post('/checkout', [CheckoutController::class, 'placeOrder'])->middleware('throttle:10,1');
+        Route::get('/guest/orders/{order}', [OrderController::class, 'guestShow']);
+    });
+
     // ---- Authenticated storefront ----
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/auth/user', [AuthController::class, 'me']);
@@ -69,18 +83,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
         Route::delete('/auth/account', [AuthController::class, 'deleteAccount']);
 
-        Route::get('/cart', [CartController::class, 'index']);
-        Route::post('/cart', [CartController::class, 'add'])->middleware('throttle:30,1');
-        Route::patch('/cart/{cartItem}', [CartController::class, 'update'])->middleware('throttle:30,1');
-        Route::delete('/cart/{cartItem}', [CartController::class, 'remove']);
-
         Route::post('/push/device', [DevicePushTokenController::class, 'subscribe'])->middleware('throttle:10,1');
         Route::post('/push/device/unsubscribe', [DevicePushTokenController::class, 'unsubscribe'])->middleware('throttle:10,1');
 
         Route::middleware('verified')->group(function () {
-            Route::get('/checkout', [CheckoutController::class, 'index']);
-            Route::post('/checkout', [CheckoutController::class, 'placeOrder'])->middleware('throttle:10,1');
-
             Route::get('/orders', [OrderController::class, 'index']);
             Route::get('/orders/{order}', [OrderController::class, 'show']);
             Route::post('/orders/{order}/complaints', [OrderController::class, 'storeComplaint']);
