@@ -43,7 +43,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.UploadFile
@@ -102,7 +105,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import com.mdelightsingerstores.app.R
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -120,6 +126,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.google.firebase.messaging.FirebaseMessaging
 import com.mdelightsingerstores.app.data.ItemCard
+import com.mdelightsingerstores.app.data.asImageUrl
 import com.mdelightsingerstores.app.data.availableQty
 import com.mdelightsingerstores.app.data.isStoreOnline
 import com.mdelightsingerstores.app.data.label
@@ -154,7 +161,11 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
     val fromCache by viewModel.fromCache.collectAsState()
     val update by viewModel.update.collectAsState()
     val updating by viewModel.updating.collectAsState()
+    val updateProgress by viewModel.updateProgress.collectAsState()
+    val updateReady by viewModel.updateReady.collectAsState()
     val whatsapp by viewModel.whatsappNumber.collectAsState()
+    val chatOpen by viewModel.chatOpen.collectAsState()
+    val profile by viewModel.profile.collectAsState()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
@@ -166,7 +177,17 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
     LaunchedEffect(online) {
         if (online && home == null) viewModel.loadHome()
     }
-    LaunchedEffect(session.isLoggedIn) { viewModel.refreshCart() }
+    LaunchedEffect(session.isLoggedIn) {
+        viewModel.refreshCart()
+        if (session.isLoggedIn) viewModel.refreshProfile()
+    }
+    LaunchedEffect(updateReady) {
+        if (updateReady) {
+            viewModel.openInstallerIfReady(context) {
+                context.startActivity(AppUpdate.installPermissionIntent(context))
+            }
+        }
+    }
     LaunchedEffect(message) {
         val text = message ?: return@LaunchedEffect
         snackbar.showSnackbar(text)
@@ -249,16 +270,42 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
                         composable("login") { LoginScreen(viewModel, nav, copy) }
                         composable("register") { RegisterScreen(viewModel, nav, copy) }
                         composable("account") { AccountScreen(viewModel, nav, copy) }
+                        composable("profile") { ProfileScreen(viewModel, nav, copy) }
+                        composable("password") { PasswordScreen(viewModel, nav, copy) }
+                        composable("about") { AboutScreen(copy) }
                         composable("orders") { OrdersScreen(viewModel, nav, copy) }
-                        composable("order/{id}") { entry -> OrderScreen(viewModel, copy, entry.arguments?.getString("id")?.toLongOrNull() ?: 0L) }
+                        composable("order/{id}") { entry -> OrderSuccessScreen(viewModel, nav, copy, entry.arguments?.getString("id")?.toLongOrNull() ?: 0L) }
                     }
                 }
-                if (whatsapp.isNotBlank() && !route.startsWith("scan")) {
-                    WhatsAppFab(
-                        label = copy.chatWhatsapp,
-                        onClick = { openWhatsapp(context, whatsapp) },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 72.dp),
-                    )
+                if (!route.startsWith("scan")) {
+                    Column(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 72.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        if (chatOpen) {
+                            LiveChatPanel(
+                                viewModel = viewModel,
+                                copy = copy,
+                                onClose = { viewModel.setChatOpen(false) },
+                                onNeedLogin = {
+                                    viewModel.setChatOpen(false)
+                                    nav.navigate("login")
+                                },
+                            )
+                        }
+                        LiveChatFab(
+                            label = copy.liveChat,
+                            open = chatOpen,
+                            onClick = { viewModel.setChatOpen(!chatOpen) },
+                        )
+                        if (whatsapp.isNotBlank()) {
+                            WhatsAppFab(
+                                label = copy.chatWhatsapp,
+                                onClick = { openWhatsapp(context, whatsapp) },
+                            )
+                        }
+                    }
                 }
                 sheetItem?.let { card ->
                     ProductSheet(
@@ -289,7 +336,11 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
                             Text("${pending.versionName} (${pending.versionCode})", fontWeight = FontWeight.SemiBold)
                         }
                         if (!pending.changelog.isNullOrBlank()) Text(pending.changelog.orEmpty())
-                        if (updating) Text(copy.updating)
+                        if (updating) {
+                            Text(copy.updateDownloading)
+                            Text("$updateProgress%")
+                        }
+                        if (updateReady) Text(copy.updateReady)
                     }
                 },
                 confirmButton = {
@@ -299,9 +350,9 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
                                 context.startActivity(AppUpdate.installPermissionIntent(context))
                             }
                         },
-                        enabled = !updating,
+                        enabled = updateReady || !updating,
                         colors = ButtonDefaults.buttonColors(containerColor = Emerald),
-                    ) { Text(copy.updateNow) }
+                    ) { Text(if (updateReady) copy.installUpdate else copy.updateNow) }
                 },
             )
         }
@@ -747,18 +798,20 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
     val checkout by viewModel.checkout.collectAsState()
     val cart by viewModel.cart.collectAsState()
     val session by viewModel.session.collectAsState()
+    val savedCheckout by viewModel.savedCheckout.collectAsState()
     val whatsapp by viewModel.whatsappNumber.collectAsState()
     val context = LocalContext.current
     LaunchedEffect(Unit) {
         viewModel.loadCheckout()
         viewModel.refreshCart(silent = true)
         viewModel.loadWhatsapp()
+        viewModel.loadSavedCheckout()
     }
     var name by remember { mutableStateOf(session.name) }
-    var phone by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf(session.phone) }
     var email by remember { mutableStateOf(session.email) }
-    var method by remember { mutableStateOf("pickup") }
-    var address by remember { mutableStateOf("") }
+    var method by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf(session.address) }
     var locationId by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var saveDetails by remember { mutableStateOf(true) }
@@ -784,13 +837,15 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
             receiptError = null
         }
     }
-    LaunchedEffect(checkout?.user) {
-        checkout?.user?.let {
-            if (name.isBlank()) name = it.name.orEmpty()
-            if (phone.isBlank()) phone = it.phone.orEmpty()
-            if (email.isBlank()) email = it.email.orEmpty()
-            if (address.isBlank()) address = it.address.orEmpty()
-        }
+    LaunchedEffect(checkout?.user, savedCheckout) {
+        val saved = savedCheckout
+        val user = checkout?.user
+        if (name.isBlank()) name = saved?.name ?: user?.name.orEmpty()
+        if (phone.isBlank()) phone = saved?.phone ?: user?.phone.orEmpty()
+        if (email.isBlank()) email = saved?.email ?: user?.email.orEmpty()
+        if (address.isBlank()) address = saved?.address ?: user?.address.orEmpty()
+        if (locationId.isBlank()) locationId = saved?.deliveryLocationId.orEmpty()
+        if (notes.isBlank()) notes = saved?.notes.orEmpty()
     }
     val selectedLocation = checkout?.deliveryLocations.orEmpty().firstOrNull { it.id.toString() == locationId }
     val deliveryFee = if (method == "delivery" && checkout?.deliverySettings?.showFeeSelector != false && checkout?.cart?.isBulkOrder != true) {
@@ -802,9 +857,14 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
     val nameError = attempted && name.isBlank()
     val phoneError = attempted && (phone.isBlank() || phone.filter { it.isDigit() }.length < 10)
     val emailError = attempted && email.isNotBlank() && !email.contains("@")
+    val methodError = attempted && method != "pickup" && method != "delivery"
     val areaNeeded = method == "delivery" && checkout?.deliverySettings?.showFeeSelector != false
     val areaError = attempted && areaNeeded && locationId.isBlank()
     val addressError = attempted && method == "delivery" && address.isBlank()
+    val darkUi = MaterialTheme.colorScheme.background.luminance() < 0.4f
+    val addressInk = MaterialTheme.colorScheme.onSurface
+    val addressCardBg = if (darkUi) Color(0xFF1E293B) else Color(0xFFFFFBEB)
+    val addressBorder = if (addressError) MaterialTheme.colorScheme.error else if (darkUi) Color(0xFFFBBF24) else Color(0xFFB45309)
     val receiptMissing = receiptFile == null
     val canPlace = !receiptMissing
     val agentWhatsapp = checkout?.deliverySettings?.contactWhatsapps.orEmpty().firstOrNull().orEmpty().ifBlank { whatsapp }
@@ -818,7 +878,7 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
         if (!session.isLoggedIn) {
             Text(copy.guestCheckoutHint, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (attempted && (nameError || phoneError || emailError || areaError || addressError || receiptMissing)) {
+        if (attempted && (nameError || phoneError || emailError || methodError || areaError || addressError || receiptMissing)) {
             Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2))) {
                 Text(copy.requiredField, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(12.dp))
             }
@@ -851,6 +911,7 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
         SectionCard(copy.deliveryMethod, Icons.Default.LocalShipping) {
             ChoiceCard(method == "pickup", copy.storePickup, copy.storePickupDesc, copy.free) { method = "pickup" }
             ChoiceCard(method == "delivery", copy.homeDelivery, copy.homeDeliveryDesc) { method = "delivery" }
+            if (methodError) Text(copy.selectDeliveryMethodError, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
             if (method == "delivery") {
                 if (checkout?.deliverySettings?.showFeeSelector != false) {
                     Text(copy.deliveryArea, fontWeight = FontWeight.SemiBold, color = if (areaError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
@@ -871,7 +932,12 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
                             shape = RoundedCornerShape(14.dp),
                         ) {
-                            Icon(Icons.Default.Chat, contentDescription = null)
+                            Icon(
+                                painter = painterResource(R.drawable.ic_whatsapp),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
                             Spacer(Modifier.width(8.dp))
                             Text(copy.chatWhatsapp)
                         }
@@ -880,12 +946,12 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
                 Card(
                     Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
-                    border = androidx.compose.foundation.BorderStroke(2.dp, if (addressError) MaterialTheme.colorScheme.error else Color(0xFFF59E0B)),
+                    colors = CardDefaults.cardColors(containerColor = addressCardBg),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, addressBorder),
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(copy.streetAddress, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium, color = Color(0xFFB45309))
-                        Text(copy.streetAddressHint, color = Color(0xFF92400E), style = MaterialTheme.typography.bodySmall)
+                        Text(copy.streetAddress, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium, color = addressInk)
+                        Text(copy.streetAddressHint, color = addressInk, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                         BrandField(
                             address,
                             { address = it },
@@ -998,8 +1064,9 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
                 val badPhone = phone.isBlank() || phone.filter { it.isDigit() }.length < 10
                 val badEmail = email.isNotBlank() && !email.contains("@")
                 val badArea = areaNeeded && locationId.isBlank()
+                val badMethod = method != "pickup" && method != "delivery"
                 val badAddress = method == "delivery" && address.isBlank()
-                if (badName || badPhone || badEmail || badArea || badAddress) {
+                if (badName || badPhone || badEmail || badMethod || badArea || badAddress) {
                     return@Button
                 }
                 if (receiptFile == null) {
@@ -1164,18 +1231,32 @@ private fun RegisterScreen(viewModel: StoreViewModel, nav: NavHostController, co
 @Composable
 private fun AccountScreen(viewModel: StoreViewModel, nav: NavHostController, copy: Copy) {
     val session by viewModel.session.collectAsState()
+    val profile by viewModel.profile.collectAsState()
+    val photo = (profile?.profileImage ?: session.profileImage).asImageUrl()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().then(if (session.isLoggedIn) Modifier.clickable { nav.navigate("profile") } else Modifier),
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = Navy),
         ) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                StoreLogo(Modifier.size(64.dp))
+                if (session.isLoggedIn && !photo.isNullOrBlank()) {
+                    coil.compose.AsyncImage(
+                        model = photo,
+                        contentDescription = copy.profilePhoto,
+                        modifier = Modifier.size(64.dp).clip(CircleShape),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                } else {
+                    StoreLogo(Modifier.size(64.dp))
+                }
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text(if (session.isLoggedIn) session.name.ifBlank { copy.account } else copy.account, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
                     Text(if (session.isLoggedIn) session.email else copy.signInPrompt, color = Color(0xFFA7F3D0), style = MaterialTheme.typography.bodySmall)
+                    if (session.isLoggedIn) {
+                        Text(copy.editProfile, color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
         }
@@ -1202,6 +1283,8 @@ private fun AccountScreen(viewModel: StoreViewModel, nav: NavHostController, cop
                 }
             }
         } else {
+            AccountActionRow(Icons.Default.Person, copy.editProfile, session.name) { nav.navigate("profile") }
+            AccountActionRow(Icons.Default.Lock, copy.changePassword, copy.passwordHint) { nav.navigate("password") }
             AccountActionRow(Icons.Default.ReceiptLong, copy.myOrders, copy.orderHistory) { nav.navigate("orders") }
             AccountActionRow(Icons.Default.ShoppingCart, copy.cart, copy.shoppingCart) { nav.navigate("cart") }
             AccountActionRow(Icons.Default.Notifications, copy.enableNotifications, copy.notificationsOn) {
@@ -1211,6 +1294,7 @@ private fun AccountScreen(viewModel: StoreViewModel, nav: NavHostController, cop
             }
             AccountActionRow(Icons.AutoMirrored.Filled.Logout, copy.signOut) { viewModel.logout() }
         }
+        AccountActionRow(Icons.Default.Info, copy.about, "M-DELIGHT") { nav.navigate("about") }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -1218,7 +1302,14 @@ private fun AccountScreen(viewModel: StoreViewModel, nav: NavHostController, cop
 @Composable
 private fun OrdersScreen(viewModel: StoreViewModel, nav: NavHostController, copy: Copy) {
     val orders by viewModel.orders.collectAsState()
-    LaunchedEffect(Unit) { viewModel.loadOrders() }
+    LaunchedEffect(Unit) {
+        viewModel.loadOrders()
+        while (true) {
+            kotlinx.coroutines.delay(10_000)
+            viewModel.loadOrders(silent = true)
+        }
+    }
+    var expandedIds by remember { mutableStateOf(setOf<Long>()) }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Text(copy.myOrders, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         item { Text(copy.orderHistory, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -1226,18 +1317,41 @@ private fun OrdersScreen(viewModel: StoreViewModel, nav: NavHostController, copy
             item { EmptyState(copy.noOrders, copy.signInPrompt) }
         }
         items(orders) { order ->
+            val expanded = expandedIds.contains(order.id)
             Card(
-                Modifier.fillMaxWidth().clickable { nav.navigate("order/${order.id}") },
+                Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("${copy.order} #${order.id}", fontWeight = FontWeight.Bold)
-                    Text("${copy.status}: ${order.status.orEmpty()} · ${naira(order.totalAmount)}", color = Emerald, fontWeight = FontWeight.SemiBold)
-                    Text("${copy.payment}: ${order.paymentMethod.orEmpty()} (${order.paymentStatus.orEmpty()})")
-                    if (!order.createdAt.isNullOrBlank()) Text("${copy.placedOn}: ${order.createdAt}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(order.itemNames.filterNotNull().joinToString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            expandedIds = if (expanded) expandedIds - order.id else expandedIds + order.id
+                        },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("${copy.order} #${order.id}", fontWeight = FontWeight.Bold)
+                            Text("${copy.status}: ${statusLabel(order.status, copy)} · ${naira(order.totalAmount)}", color = Emerald, fontWeight = FontWeight.SemiBold)
+                            if (!expanded) {
+                                Text(copy.tapToExpand, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Icon(
+                            if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = copy.tapToExpand,
+                        )
+                    }
+                    if (expanded) {
+                        Text("${copy.payment}: ${order.paymentMethod.orEmpty()} (${order.paymentStatus.orEmpty()})")
+                        if (!order.createdAt.isNullOrBlank()) Text("${copy.placedOn}: ${order.createdAt}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(order.itemNames.filterNotNull().joinToString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton(onClick = { nav.navigate("order/${order.id}") }) {
+                            Text(copy.viewOrder, color = Emerald, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
         }

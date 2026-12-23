@@ -11,7 +11,31 @@ data class UserAccount(
     val email: String? = null,
     val phone: String? = null,
     val address: String? = null,
+    val profileImage: String? = null,
     val emailVerifiedAt: String? = null,
+)
+
+data class MeResponse(
+    val success: Boolean = false,
+    val user: UserAccount? = null,
+    val message: String? = null,
+)
+
+data class CheckoutDetailsResponse(
+    val success: Boolean = false,
+    val details: SavedCheckoutDetails? = null,
+    val user: UserAccount? = null,
+    val message: String? = null,
+)
+
+data class SavedCheckoutDetails(
+    val name: String? = null,
+    val phone: String? = null,
+    val email: String? = null,
+    val address: String? = null,
+    val deliveryMethod: String? = null,
+    val deliveryLocationId: String? = null,
+    val notes: String? = null,
 )
 
 data class AuthResponse(
@@ -300,7 +324,10 @@ data class OrdersResponse(
 )
 
 data class OrderLine(
+    val id: Long = 0,
     val name: String? = null,
+    val image: String? = null,
+    val posItemId: String? = null,
     val quantity: Int = 0,
     val priceAtOrder: Double = 0.0,
     val lineTotal: Double = 0.0,
@@ -319,12 +346,37 @@ data class OrderDetail(
     val totalAmount: Double = 0.0,
     val notes: String? = null,
     val createdAt: String? = null,
+    val processedAt: String? = null,
     val items: List<OrderLine> = emptyList(),
     val statusSteps: List<String> = emptyList(),
     val currentStatusIndex: Int? = null,
     val isCancelled: Boolean = false,
     val customerName: String? = null,
     val customerPhone: String? = null,
+    val customerEmail: String? = null,
+    val qrPayload: String? = null,
+    val qrPngBase64: String? = null,
+)
+
+data class ChatMessage(
+    val id: Long = 0,
+    val message: String? = null,
+    val userId: Long = 0,
+    val senderName: String? = null,
+    val isAdmin: Boolean = false,
+    val createdAt: String? = null,
+)
+
+data class ChatMessagesResponse(
+    val success: Boolean = false,
+    val chatId: Long? = null,
+    val messages: List<ChatMessage> = emptyList(),
+)
+
+data class ChatSendResponse(
+    val success: Boolean = false,
+    val chatId: Long? = null,
+    val message: ChatMessage? = null,
 )
 
 data class OrderResponse(

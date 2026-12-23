@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.checkForUpdate(this)
+        viewModel.openInstallerIfReady(this) {
+            startActivity(com.mdelightsingerstores.app.update.AppUpdate.installPermissionIntent(this))
+        }
     }
 
     private fun refreshPushToken() {

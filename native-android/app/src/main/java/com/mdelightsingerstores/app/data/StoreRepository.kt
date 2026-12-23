@@ -28,6 +28,7 @@ class StoreRepository(context: Context) {
         .create()
 
     private val cache = OfflineCache(appContext, gson)
+    private val checkoutStore = CheckoutStore(appContext, gson)
 
     private val authInterceptor = Interceptor { chain ->
         val current = kotlinx.coroutines.runBlocking {
@@ -238,8 +239,105 @@ class StoreRepository(context: Context) {
         } catch (_: Exception) {
         }
         sessionStore.clearAuth()
-        if (email.isNotBlank()) cache.clearUser(email)
+        if (email.isNotBlank()) {
+            cache.clearUser(email)
+            checkoutStore.clear(email)
+        }
     }
+
+    suspend fun refreshProfile(): UserAccount? {
+        val me = api.me()
+        me.user?.let {
+            sessionStore.saveProfile(it)
+            cache.saveProfile(it)
+        }
+        return me.user
+    }
+
+    suspend fun updateProfile(name: String, phone: String, address: String): MeResponse {
+        val response = api.updateProfile(
+            mapOf(
+                "name" to name.trim(),
+                "phone" to phone.trim(),
+                "address" to address.trim(),
+            ),
+        )
+        response.user?.let {
+            sessionStore.saveProfile(it)
+            cache.saveProfile(it)
+        }
+        return response
+    }
+
+    suspend fun uploadProfileImage(file: File, mime: String): MeResponse {
+        val part = MultipartBody.Part.createFormData(
+            "profile_image",
+            file.name,
+            file.asRequestBody(mime.toMediaType()),
+        )
+        val response = api.uploadProfileImage(part)
+        response.user?.let {
+            sessionStore.saveProfile(it)
+            cache.saveProfile(it)
+        }
+        return response
+    }
+
+    suspend fun changePassword(current: String, next: String, confirmation: String): ApiMessage {
+        return try {
+            api.changePassword(
+                mapOf(
+                    "current_password" to current,
+                    "password" to next,
+                    "password_confirmation" to confirmation,
+                ),
+            )
+        } catch (error: HttpException) {
+            val raw = error.response()?.errorBody()?.string().orEmpty()
+            runCatching { gson.fromJson(raw, ApiMessage::class.java) }.getOrNull()
+                ?: ApiMessage(success = false, message = "Could not change the password.")
+        }
+    }
+
+    fun loadSavedCheckout(owner: String): SavedCheckoutDetails? = checkoutStore.load(owner)
+
+    suspend fun persistCheckout(details: SavedCheckoutDetails, saveToAccount: Boolean) {
+        val owner = sessionStore.session.first().checkoutOwner
+        checkoutStore.save(owner, details)
+        if (saveToAccount && sessionStore.session.first().isLoggedIn) {
+            runCatching {
+                api.saveCheckoutDetails(
+                    mapOf(
+                        "name" to details.name.orEmpty(),
+                        "phone" to details.phone.orEmpty(),
+                        "address" to details.address.orEmpty(),
+                    ),
+                )
+            }
+            runCatching {
+                api.updateProfile(
+                    mapOf(
+                        "name" to details.name.orEmpty(),
+                        "phone" to details.phone.orEmpty(),
+                        "address" to details.address.orEmpty(),
+                    ),
+                ).user?.let { sessionStore.saveProfile(it) }
+            }
+        }
+    }
+
+    suspend fun remoteCheckoutDetails(): SavedCheckoutDetails? {
+        if (!sessionStore.session.first().isLoggedIn) return null
+        return try {
+            api.checkoutDetails().details
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun chatMessages(): ChatMessagesResponse = api.chatMessages()
+
+    suspend fun sendChat(message: String): ChatSendResponse = api.sendChat(mapOf("message" to message))
 
     suspend fun cart() = api.cart()
     suspend fun addToCart(itemId: Long, quantity: Int) = api.addToCart(mapOf("item_id" to itemId.toInt(), "quantity" to quantity))

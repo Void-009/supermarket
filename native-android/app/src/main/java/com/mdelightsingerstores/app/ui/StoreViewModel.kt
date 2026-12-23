@@ -6,15 +6,18 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.mdelightsingerstores.app.data.AppVersionResponse
 import com.mdelightsingerstores.app.data.CartResponse
+import com.mdelightsingerstores.app.data.ChatMessage
 import com.mdelightsingerstores.app.data.CheckoutResponse
 import com.mdelightsingerstores.app.data.HomeResponse
 import com.mdelightsingerstores.app.data.ItemCard
 import com.mdelightsingerstores.app.data.ItemDetail
 import com.mdelightsingerstores.app.data.OrderDetail
 import com.mdelightsingerstores.app.data.OrderSummary
+import com.mdelightsingerstores.app.data.SavedCheckoutDetails
 import com.mdelightsingerstores.app.data.SearchItem
 import com.mdelightsingerstores.app.data.Session
 import com.mdelightsingerstores.app.data.StoreRepository
+import com.mdelightsingerstores.app.data.UserAccount
 import com.mdelightsingerstores.app.data.storeErrorMessage
 import com.mdelightsingerstores.app.update.AppUpdate
 import kotlinx.coroutines.Job
@@ -97,8 +100,31 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     private val _updating = MutableStateFlow(false)
     val updating: StateFlow<Boolean> = _updating
 
+    private val _updateProgress = MutableStateFlow(0)
+    val updateProgress: StateFlow<Int> = _updateProgress
+
+    private val _updateReady = MutableStateFlow(false)
+    val updateReady: StateFlow<Boolean> = _updateReady
+
+    private val _profile = MutableStateFlow<UserAccount?>(null)
+    val profile: StateFlow<UserAccount?> = _profile
+
+    private val _savedCheckout = MutableStateFlow<SavedCheckoutDetails?>(null)
+    val savedCheckout: StateFlow<SavedCheckoutDetails?> = _savedCheckout
+
+    private val _chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
+    val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages
+
+    private val _chatOpen = MutableStateFlow(false)
+    val chatOpen: StateFlow<Boolean> = _chatOpen
+
     private val copy: Copy get() = copyFor(session.value.language)
     private var updateJob: Job? = null
+    private var downloadJob: Job? = null
+    private var orderPollJob: Job? = null
+    private var chatPollJob: Job? = null
+    private var downloadedApk: java.io.File? = null
+    private var installerOpened = false
 
     fun clearMessage() {
         _message.value = null
@@ -125,6 +151,7 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
                 if (remote != null && remote.versionCode > 0 && !remote.apkUrl.isNullOrBlank()) {
                     if (AppUpdate.needsUpdate(AppUpdate.installedVersionCode(context), remote)) {
                         _update.value = remote
+                        startBackgroundDownload(context, remote.apkUrl.orEmpty())
                     }
                     return@launch
                 }
@@ -133,19 +160,46 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         }
     }
 
+    private fun startBackgroundDownload(context: Context, url: String) {
+        if (url.isBlank()) return
+        if (_updateReady.value && downloadedApk?.exists() == true) return
+        if (downloadJob?.isActive == true) return
+        downloadJob = viewModelScope.launch {
+            _updating.value = true
+            _updateProgress.value = 0
+            try {
+                val apk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    AppUpdate.downloadApk(context, url) { progress ->
+                        _updateProgress.value = progress
+                    }
+                }
+                downloadedApk = apk
+                _updateReady.value = true
+            } catch (error: Exception) {
+                _message.value = error.message ?: copy.updateFailed
+            } finally {
+                _updating.value = false
+            }
+        }
+    }
+
     fun downloadAndInstall(context: Context, onNeedPermission: () -> Unit) {
         val remote = _update.value ?: return
         val url = remote.apkUrl ?: return
         viewModelScope.launch {
-            _updating.value = true
             try {
                 if (!AppUpdate.canInstall(context)) {
                     onNeedPermission()
                     return@launch
                 }
-                val apk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    AppUpdate.downloadApk(context, url)
+                val existing = downloadedApk?.takeIf { it.exists() }
+                val apk = existing ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    _updating.value = true
+                    AppUpdate.downloadApk(context, url) { progress -> _updateProgress.value = progress }
                 }
+                downloadedApk = apk
+                _updateReady.value = true
+                installerOpened = true
                 context.startActivity(AppUpdate.installIntent(context, apk))
             } catch (error: Exception) {
                 _message.value = error.message ?: copy.updateFailed
@@ -153,6 +207,18 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
                 _updating.value = false
             }
         }
+    }
+
+    fun openInstallerIfReady(context: Context, onNeedPermission: () -> Unit) {
+        val apk = downloadedApk?.takeIf { it.exists() } ?: return
+        if (!_updateReady.value) return
+        if (!AppUpdate.canInstall(context)) {
+            onNeedPermission()
+            return
+        }
+        if (installerOpened) return
+        installerOpened = true
+        context.startActivity(AppUpdate.installIntent(context, apk))
     }
 
     fun loadHome(fromPull: Boolean = false) = launch(copy.loadStoreFailed, fromPull) {
@@ -232,6 +298,7 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
             return@launch
         }
         repo.syncSavedPushToken()
+        refreshProfile()
         refreshCart()
         onDone()
     }
@@ -272,6 +339,104 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         repo.logout()
         _cart.value = null
         _orders.value = emptyList()
+        _profile.value = null
+        _chatMessages.value = emptyList()
+        _chatOpen.value = false
+    }
+
+    fun refreshProfile() {
+        viewModelScope.launch {
+            if (!session.value.isLoggedIn) return@launch
+            try {
+                _profile.value = repo.refreshProfile()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun saveProfile(name: String, phone: String, address: String, onDone: () -> Unit = {}) = launch(copy.profileFailed) {
+        val response = repo.updateProfile(name, phone, address)
+        if (response.success) {
+            _profile.value = response.user
+            _message.value = copy.profileSaved
+            onDone()
+        } else {
+            _message.value = response.message ?: copy.profileFailed
+        }
+    }
+
+    fun uploadProfileImage(file: java.io.File, mime: String) = launch(copy.profileImageFailed) {
+        val response = repo.uploadProfileImage(file, mime)
+        if (response.success) {
+            _profile.value = response.user
+            _message.value = copy.profileSaved
+        } else {
+            _message.value = response.message ?: copy.profileImageFailed
+        }
+    }
+
+    fun changePassword(current: String, next: String, confirmation: String, onDone: () -> Unit = {}) = launch(copy.passwordFailed) {
+        if (next != confirmation) {
+            _message.value = copy.passwordMismatch
+            return@launch
+        }
+        val response = repo.changePassword(current, next, confirmation)
+        _message.value = response.message ?: if (response.success == true) copy.passwordSaved else copy.passwordFailed
+        if (response.success == true) onDone()
+    }
+
+    fun loadSavedCheckout() {
+        viewModelScope.launch {
+            val local = repo.loadSavedCheckout(session.value.checkoutOwner)
+            val remote = repo.remoteCheckoutDetails()
+            _savedCheckout.value = SavedCheckoutDetails(
+                name = local?.name ?: remote?.name ?: session.value.name,
+                phone = local?.phone ?: remote?.phone ?: session.value.phone,
+                email = local?.email ?: remote?.email ?: session.value.email,
+                address = local?.address ?: remote?.address ?: session.value.address,
+                deliveryMethod = local?.deliveryMethod,
+                deliveryLocationId = local?.deliveryLocationId,
+                notes = local?.notes,
+            )
+        }
+    }
+
+    fun persistCheckout(details: SavedCheckoutDetails, saveToAccount: Boolean) {
+        viewModelScope.launch {
+            repo.persistCheckout(details, saveToAccount)
+            _savedCheckout.value = details
+        }
+    }
+
+    fun setChatOpen(open: Boolean) {
+        _chatOpen.value = open
+        if (open) startChatPoll() else chatPollJob?.cancel()
+    }
+
+    fun startChatPoll() {
+        chatPollJob?.cancel()
+        chatPollJob = viewModelScope.launch {
+            while (_chatOpen.value) {
+                try {
+                    _chatMessages.value = repo.chatMessages().messages
+                } catch (_: Exception) {
+                }
+                delay(4_000)
+            }
+        }
+    }
+
+    fun sendChat(text: String) {
+        val message = text.trim()
+        if (message.isBlank()) return
+        viewModelScope.launch {
+            try {
+                repo.sendChat(message)
+                _chatMessages.value = repo.chatMessages().messages
+            } catch (error: Exception) {
+                _message.value = storeErrorMessage(error, copy, repo.isOnline(), copy.chatFailed)
+            }
+        }
     }
 
     fun refreshCart(silent: Boolean = false) {
@@ -410,17 +575,59 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         }
         _cart.value = repo.cart()
         _justPlacedOrderId.value = placed.orderId
+        persistCheckout(
+            SavedCheckoutDetails(
+                name = name,
+                phone = phone,
+                email = email,
+                address = address,
+                deliveryMethod = method,
+                deliveryLocationId = locationId,
+                notes = notes,
+            ),
+            saveDetails,
+        )
         onDone(placed.orderId)
     }
 
-    fun loadOrders() = launch(copy.loadOrdersFailed) {
-        _orders.value = repo.orders().orders
-        _fromCache.value = !repo.isOnline()
+    fun loadOrders(silent: Boolean = false) {
+        if (silent) {
+            viewModelScope.launch {
+                try {
+                    _orders.value = repo.orders().orders
+                } catch (_: Exception) {
+                }
+            }
+            return
+        }
+        launch(copy.loadOrdersFailed) {
+            _orders.value = repo.orders().orders
+            _fromCache.value = !repo.isOnline()
+        }
     }
 
     fun loadOrder(id: Long) = launch(copy.loadOrderFailed) {
         _order.value = repo.order(id).order
         _fromCache.value = !repo.isOnline()
+    }
+
+    fun startOrderPoll(id: Long) {
+        orderPollJob?.cancel()
+        orderPollJob = viewModelScope.launch {
+            while (true) {
+                delay(8_000)
+                try {
+                    val latest = repo.order(id).order
+                    if (latest != null) _order.value = latest
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    fun stopOrderPoll() {
+        orderPollJob?.cancel()
+        orderPollJob = null
     }
 
     fun registerPush(token: String) = launch(copy.notificationsFailed) {

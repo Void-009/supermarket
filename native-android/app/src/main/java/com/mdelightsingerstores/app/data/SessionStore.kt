@@ -25,9 +25,13 @@ data class Session(
     val language: String = "en",
     val guestCartToken: String = "",
     val guestOrders: List<GuestOrderRef> = emptyList(),
+    val phone: String = "",
+    val address: String = "",
+    val profileImage: String = "",
 ) {
     val isLoggedIn: Boolean get() = token.isNotBlank()
     val lastGuestOrder: GuestOrderRef? get() = guestOrders.lastOrNull()
+    val checkoutOwner: String get() = email.ifBlank { "guest" }
 }
 
 class SessionStore(private val context: Context) {
@@ -39,6 +43,9 @@ class SessionStore(private val context: Context) {
     private val languageKey = stringPreferencesKey("language")
     private val guestCartKey = stringPreferencesKey("guest_cart")
     private val guestOrdersKey = stringPreferencesKey("guest_orders")
+    private val phoneKey = stringPreferencesKey("phone")
+    private val addressKey = stringPreferencesKey("address")
+    private val profileImageKey = stringPreferencesKey("profile_image")
 
     val session: Flow<Session> = context.sessionDataStore.data.map { prefs ->
         Session(
@@ -50,6 +57,9 @@ class SessionStore(private val context: Context) {
             language = prefs[languageKey].orEmpty().ifBlank { "en" },
             guestCartToken = prefs[guestCartKey].orEmpty(),
             guestOrders = parseGuestOrders(prefs[guestOrdersKey].orEmpty()),
+            phone = prefs[phoneKey].orEmpty(),
+            address = prefs[addressKey].orEmpty(),
+            profileImage = prefs[profileImageKey].orEmpty(),
         )
     }
 
@@ -82,6 +92,20 @@ class SessionStore(private val context: Context) {
             prefs[tokenKey] = token
             prefs[nameKey] = user?.name.orEmpty()
             prefs[emailKey] = user?.email.orEmpty()
+            prefs[phoneKey] = user?.phone.orEmpty()
+            prefs[addressKey] = user?.address.orEmpty()
+            prefs[profileImageKey] = user?.profileImage.orEmpty()
+        }
+    }
+
+    suspend fun saveProfile(user: UserAccount?) {
+        if (user == null) return
+        context.sessionDataStore.edit { prefs ->
+            prefs[nameKey] = user.name.orEmpty()
+            prefs[emailKey] = user.email.orEmpty().ifBlank { prefs[emailKey].orEmpty() }
+            prefs[phoneKey] = user.phone.orEmpty()
+            prefs[addressKey] = user.address.orEmpty()
+            prefs[profileImageKey] = user.profileImage.orEmpty()
         }
     }
 
@@ -108,6 +132,9 @@ class SessionStore(private val context: Context) {
             prefs.remove(tokenKey)
             prefs.remove(nameKey)
             prefs.remove(emailKey)
+            prefs.remove(phoneKey)
+            prefs.remove(addressKey)
+            prefs.remove(profileImageKey)
         }
     }
 

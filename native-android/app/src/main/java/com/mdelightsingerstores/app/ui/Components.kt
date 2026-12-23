@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -56,7 +57,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
@@ -326,13 +326,26 @@ fun BrandField(
                     else Modifier,
                 ),
             label = { Text(if (prominent) "" else label, fontWeight = if (prominent) FontWeight.Bold else FontWeight.Normal) },
-            placeholder = if (prominent) ({ Text(label, fontWeight = FontWeight.SemiBold) }) else null,
+            placeholder = if (prominent) ({
+                Text(
+                    label,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }) else null,
             singleLine = singleLine && !prominent,
             minLines = if (prominent) 3 else minLines,
             visualTransformation = visualTransformation,
             keyboardOptions = keyboardOptions,
             isError = isError,
-            textStyle = if (prominent) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodyLarge,
+            textStyle = if (prominent) {
+                MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            } else {
+                MaterialTheme.typography.bodyLarge
+            },
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = if (prominent) Color(0xFFD97706) else Emerald,
@@ -341,6 +354,12 @@ fun BrandField(
                 cursorColor = Emerald,
                 errorBorderColor = MaterialTheme.colorScheme.error,
                 errorLabelColor = MaterialTheme.colorScheme.error,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                focusedPlaceholderColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurface,
+                disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurface,
             ),
         )
         if (isError && !errorText.isNullOrBlank()) {
@@ -511,6 +530,29 @@ fun WhatsAppFab(
         modifier = modifier.size(58.dp),
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_whatsapp),
+            contentDescription = label,
+            tint = Color.White,
+            modifier = Modifier.size(30.dp),
+        )
+    }
+}
+
+@Composable
+fun LiveChatFab(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    open: Boolean = false,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier.size(58.dp),
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(containerColor = if (open) Color(0xFFEF4444) else Emerald),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
     ) {
         Icon(Icons.Default.Chat, contentDescription = label, tint = Color.White, modifier = Modifier.size(28.dp))

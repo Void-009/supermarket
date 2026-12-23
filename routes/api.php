@@ -82,6 +82,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('/auth/user', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
+        Route::post('/auth/profile', [AuthController::class, 'updateProfile']);
+        Route::post('/auth/profile/image', [AuthController::class, 'updateProfileImage']);
+        Route::put('/auth/password', [AuthController::class, 'changePassword']);
+        Route::get('/auth/checkout-details', [AuthController::class, 'checkoutDetails']);
+        Route::put('/auth/checkout-details', [AuthController::class, 'saveCheckoutDetails']);
         Route::delete('/auth/account', [AuthController::class, 'deleteAccount']);
 
         Route::post('/push/device', [DevicePushTokenController::class, 'subscribe'])->middleware('throttle:10,1');

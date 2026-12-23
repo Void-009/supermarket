@@ -12,8 +12,8 @@ android {
         applicationId = "com.mdelightsingerstores.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 16
-        versionName = "2.1.9"
+        versionCode = 18
+        versionName = "2.2.1"
     }
 
     buildTypes {
@@ -68,4 +68,6 @@ dependencies {
     implementation("com.google.firebase:firebase-messaging")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2")
     implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    implementation("com.google.zxing:core:3.5.3")
 }

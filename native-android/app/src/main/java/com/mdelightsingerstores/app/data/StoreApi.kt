@@ -9,6 +9,7 @@ import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.PartMap
 import retrofit2.http.Query
@@ -70,6 +71,32 @@ interface StoreApi {
     @POST("auth/logout")
     suspend fun logout(): ApiMessage
 
+    @GET("auth/user")
+    suspend fun me(): MeResponse
+
+    @PUT("auth/profile")
+    suspend fun updateProfile(@Body body: Map<String, String>): MeResponse
+
+    @Multipart
+    @POST("auth/profile")
+    suspend fun updateProfileMultipart(
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
+        @Part profileImage: MultipartBody.Part?,
+    ): MeResponse
+
+    @Multipart
+    @POST("auth/profile/image")
+    suspend fun uploadProfileImage(@Part profileImage: MultipartBody.Part): MeResponse
+
+    @PUT("auth/password")
+    suspend fun changePassword(@Body body: Map<String, String>): ApiMessage
+
+    @GET("auth/checkout-details")
+    suspend fun checkoutDetails(): CheckoutDetailsResponse
+
+    @PUT("auth/checkout-details")
+    suspend fun saveCheckoutDetails(@Body body: Map<String, String>): MeResponse
+
     @GET("cart")
     suspend fun cart(): CartResponse
 
@@ -112,4 +139,10 @@ interface StoreApi {
 
     @POST("push/device/unsubscribe")
     suspend fun unregisterDevice(@Body body: Map<String, String>): Response<ApiMessage>
+
+    @GET("chat/messages")
+    suspend fun chatMessages(): ChatMessagesResponse
+
+    @POST("chat/send")
+    suspend fun sendChat(@Body body: Map<String, String>): ChatSendResponse
 }

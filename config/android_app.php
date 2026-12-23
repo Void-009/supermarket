@@ -6,9 +6,9 @@ return [
     | Customer Android app hosted on this site. The native app compares
     | version_code on launch and blocks use until a newer APK is installed.
     */
-    'version_code' => (int) env('ANDROID_APP_VERSION_CODE', 16),
+    'version_code' => (int) env('ANDROID_APP_VERSION_CODE', 18),
 
-    'version_name' => (string) env('ANDROID_APP_VERSION_NAME', '2.1.9'),
+    'version_name' => (string) env('ANDROID_APP_VERSION_NAME', '2.2.1'),
 
     'apk_url' => env('ANDROID_APP_APK_URL', ''),
 
@@ -18,7 +18,7 @@ return [
 
     'changelog' => (string) env(
         'ANDROID_APP_CHANGELOG',
-        'Cart line totals, bank-transfer checkout with receipt upload, WhatsApp help, folded bank details, and website-style remaining screens.'
+        'Checkout now asks you to choose pickup or delivery, WhatsApp logo, clearer street address text, collapsible orders, plus order QR, live chat, and profile edit.'
     ),
 
 ];

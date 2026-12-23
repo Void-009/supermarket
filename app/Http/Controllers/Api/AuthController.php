@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
@@ -138,8 +139,9 @@ class AuthController extends Controller
             'name' => 'sometimes|required|string|max:255',
             'phone' => 'nullable|string|max:20',
             'address' => 'nullable|string|max:500',
+            'profile_image' => 'nullable|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
             'current_password' => 'nullable|required_with:new_password|string',
-            'new_password' => ['nullable', 'string', PasswordRule::defaults()],
+            'new_password' => ['nullable', 'string', 'confirmed', PasswordRule::defaults()],
         ]);
 
         if ($request->filled('current_password')) {
@@ -153,10 +155,14 @@ class AuthController extends Controller
             $user->password = Hash::make($validated['new_password']);
         }
 
+        if ($request->hasFile('profile_image')) {
+            $this->storeProfileImage($user, $request->file('profile_image'));
+        }
+
         $user->fill([
             'name' => $validated['name'] ?? $user->name,
-            'phone' => $validated['phone'] ?? $user->phone,
-            'address' => $validated['address'] ?? $user->address,
+            'phone' => array_key_exists('phone', $validated) ? $validated['phone'] : $user->phone,
+            'address' => array_key_exists('address', $validated) ? $validated['address'] : $user->address,
         ])->save();
 
         return response()->json([
@@ -164,6 +170,96 @@ class AuthController extends Controller
             'message' => 'Profile updated successfully.',
             'user' => $this->userPayload($user->fresh()),
         ]);
+    }
+
+    public function updateProfileImage(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $request->validate([
+            'profile_image' => 'required|image|mimes:jpeg,png,jpg,gif,webp|max:2048',
+        ]);
+
+        $this->storeProfileImage($user, $request->file('profile_image'));
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Profile photo updated.',
+            'user' => $this->userPayload($user->fresh()),
+        ]);
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'current_password' => 'required|string',
+            'password' => ['required', 'confirmed', PasswordRule::defaults()],
+        ]);
+
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Current password is incorrect.',
+            ], 422);
+        }
+
+        $user->password = Hash::make($validated['password']);
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Password updated successfully.',
+        ]);
+    }
+
+    public function checkoutDetails(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        return response()->json([
+            'success' => true,
+            'details' => [
+                'name' => $user->name,
+                'phone' => $user->phone,
+                'email' => $user->email,
+                'address' => $user->address,
+            ],
+        ]);
+    }
+
+    public function saveCheckoutDetails(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'name' => 'nullable|string|max:255',
+            'phone' => 'nullable|string|max:20',
+            'address' => 'nullable|string|max:500',
+        ]);
+
+        $user->fill([
+            'name' => $validated['name'] ?? $user->name,
+            'phone' => array_key_exists('phone', $validated) ? $validated['phone'] : $user->phone,
+            'address' => array_key_exists('address', $validated) ? $validated['address'] : $user->address,
+        ])->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Checkout details saved.',
+            'user' => $this->userPayload($user->fresh()),
+        ]);
+    }
+
+    private function storeProfileImage(User $user, \Illuminate\Http\UploadedFile $file): void
+    {
+        if ($user->profile_image && Storage::disk('public')->exists($user->profile_image)) {
+            Storage::disk('public')->delete($user->profile_image);
+        }
+
+        $user->profile_image = $file->store('profile', 'public');
     }
 
     public function deleteAccount(Request $request): JsonResponse

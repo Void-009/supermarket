@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderComplaint;
+use App\Services\BarcodeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -59,6 +60,15 @@ class OrderController extends Controller
         $currentIndex = array_search($order->status, $statusSteps);
         $isCancelled = $order->status === 'cancelled';
 
+        $barcode = app(BarcodeService::class);
+        $qrPayload = $barcode->generateBarcodeString($order);
+        $qrPng = null;
+        try {
+            $qrPng = base64_encode($barcode->generateQrCodeImage($order));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         return response()->json([
             'success' => true,
             'order' => [
@@ -79,13 +89,17 @@ class OrderController extends Controller
                 'total_amount' => (float) $order->total_amount,
                 'notes' => $order->notes,
                 'created_at' => $order->created_at?->toISOString(),
+                'processed_at' => $order->processed_at?->toISOString(),
                 'status_steps' => $statusSteps,
                 'current_status_index' => $currentIndex === false ? null : $currentIndex,
                 'is_cancelled' => $isCancelled,
+                'qr_payload' => $qrPayload !== '' ? $qrPayload : null,
+                'qr_png_base64' => $qrPng,
                 'items' => $order->items->map(fn ($item) => [
                     'id' => $item->id,
                     'name' => $item->item?->name,
                     'image' => $item->item?->image_url ? asset('storage/' . $item->item->image_url) : null,
+                    'pos_item_id' => $item->item?->pos_item_id,
                     'quantity' => (int) $item->quantity,
                     'price_at_order' => (float) $item->price_at_order,
                     'line_total' => round((float) $item->price_at_order * $item->quantity, 2),
