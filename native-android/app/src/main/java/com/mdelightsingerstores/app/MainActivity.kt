@@ -37,6 +37,11 @@ class MainActivity : ComponentActivity() {
         viewModel.checkForUpdate(this)
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.checkForUpdate(this)
+    }
+
     private fun refreshPushToken() {
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
             viewModel.registerPush(token)

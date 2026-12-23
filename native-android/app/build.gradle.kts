@@ -12,8 +12,8 @@ android {
         applicationId = "com.mdelightsingerstores.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 13
-        versionName = "2.1.6"
+        versionCode = 16
+        versionName = "2.1.9"
     }
 
     buildTypes {

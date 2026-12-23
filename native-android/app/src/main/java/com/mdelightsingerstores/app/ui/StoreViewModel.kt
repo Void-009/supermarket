@@ -17,6 +17,8 @@ import com.mdelightsingerstores.app.data.Session
 import com.mdelightsingerstores.app.data.StoreRepository
 import com.mdelightsingerstores.app.data.storeErrorMessage
 import com.mdelightsingerstores.app.update.AppUpdate
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +55,9 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     private val _checkout = MutableStateFlow<CheckoutResponse?>(null)
     val checkout: StateFlow<CheckoutResponse?> = _checkout
 
+    private val _whatsappNumber = MutableStateFlow("")
+    val whatsappNumber: StateFlow<String> = _whatsappNumber
+
     private val _orders = MutableStateFlow<List<OrderSummary>>(emptyList())
     val orders: StateFlow<List<OrderSummary>> = _orders
 
@@ -74,6 +79,15 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     private val _authError = MutableStateFlow<String?>(null)
     val authError: StateFlow<String?> = _authError
 
+    private val _needsVerification = MutableStateFlow(false)
+    val needsVerification: StateFlow<Boolean> = _needsVerification
+
+    private val _verifyEmail = MutableStateFlow("")
+    val verifyEmail: StateFlow<String> = _verifyEmail
+
+    private val _updatingLine = MutableStateFlow<Long?>(null)
+    val updatingLine: StateFlow<Long?> = _updatingLine
+
     private val _fromCache = MutableStateFlow(false)
     val fromCache: StateFlow<Boolean> = _fromCache
 
@@ -84,6 +98,7 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     val updating: StateFlow<Boolean> = _updating
 
     private val copy: Copy get() = copyFor(session.value.language)
+    private var updateJob: Job? = null
 
     fun clearMessage() {
         _message.value = null
@@ -102,10 +117,18 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     }
 
     fun checkForUpdate(context: Context) {
-        viewModelScope.launch {
-            val remote = repo.androidVersion() ?: return@launch
-            if (AppUpdate.needsUpdate(AppUpdate.installedVersionCode(context), remote)) {
-                _update.value = remote
+        if (_update.value != null) return
+        if (updateJob?.isActive == true) return
+        updateJob = viewModelScope.launch {
+            repeat(5) { attempt ->
+                val remote = repo.androidVersion()
+                if (remote != null && remote.versionCode > 0 && !remote.apkUrl.isNullOrBlank()) {
+                    if (AppUpdate.needsUpdate(AppUpdate.installedVersionCode(context), remote)) {
+                        _update.value = remote
+                    }
+                    return@launch
+                }
+                delay(1_200L * (attempt + 1))
             }
         }
     }
@@ -196,11 +219,16 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
 
     fun login(email: String, password: String, onDone: () -> Unit) = launch(copy.signInFailed) {
         _authError.value = null
+        _needsVerification.value = false
         val response = repo.login(email, password)
         if (!response.success) {
             val text = response.message ?: copy.signInFailed
             _authError.value = text
             _message.value = text
+            if (response.requiresEmailVerification) {
+                _needsVerification.value = true
+                _verifyEmail.value = response.email ?: email.trim()
+            }
             return@launch
         }
         repo.syncSavedPushToken()
@@ -208,14 +236,34 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         onDone()
     }
 
-    fun register(name: String, email: String, password: String, phone: String, onDone: () -> Unit) = launch(copy.registerFailed) {
+    fun register(name: String, email: String, password: String, phone: String, confirmation: String, onDone: () -> Unit) = launch(copy.registerFailed) {
         _authError.value = null
-        val response = repo.register(name, email, password, phone)
+        if (password != confirmation) {
+            _authError.value = copy.passwordMismatch
+            return@launch
+        }
+        val response = repo.register(name, email, password, phone, confirmation)
         val text = response.message ?: copy.verifyEmailHint
         _message.value = text
         if (response.success) {
+            _verifyEmail.value = email.trim()
+            _needsVerification.value = true
             onDone()
         } else {
+            _authError.value = text
+        }
+    }
+
+    fun resendVerification(email: String = _verifyEmail.value) = launch(copy.resendFailed) {
+        val target = email.trim()
+        if (target.isBlank()) {
+            _authError.value = copy.email
+            return@launch
+        }
+        val response = repo.resendVerification(target)
+        val text = response.message ?: copy.resendSent
+        _message.value = text
+        if (!response.success) {
             _authError.value = text
         }
     }
@@ -226,8 +274,19 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         _orders.value = emptyList()
     }
 
-    fun refreshCart() {
-        launch(copy.loadCartFailed) { _cart.value = repo.cart() }
+    fun refreshCart(silent: Boolean = false) {
+        viewModelScope.launch {
+            if (!silent) _busy.value = true
+            try {
+                _cart.value = repo.cart()
+            } catch (error: Exception) {
+                if (!silent) {
+                    _message.value = storeErrorMessage(error, copy, repo.isOnline(), copy.loadCartFailed)
+                }
+            } finally {
+                if (!silent) _busy.value = false
+            }
+        }
     }
 
     fun addToCart(itemId: Long, quantity: Int = 1, onDone: (() -> Unit)? = null) {
@@ -239,13 +298,84 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         }
     }
 
-    fun updateQuantity(lineId: Long, quantity: Int) = launch(copy.updateCartFailed) {
-        if (quantity < 1) repo.removeCart(lineId) else repo.updateCart(lineId, quantity)
-        _cart.value = repo.cart()
+    fun updateQuantity(lineId: Long, quantity: Int) {
+        val current = _cart.value ?: return
+        if (quantity < 1) {
+            removeLine(lineId)
+            return
+        }
+        val previous = current
+        val nextItems = current.items.map { line ->
+            if (line.id == lineId) {
+                val qty = quantity.coerceAtMost(line.max ?: quantity)
+                line.copy(quantity = qty, subtotal = line.price * qty)
+            } else {
+                line
+            }
+        }
+        _cart.value = current.copy(
+            items = nextItems,
+            count = nextItems.sumOf { it.quantity },
+            subtotal = nextItems.sumOf { it.subtotal },
+        )
+        viewModelScope.launch {
+            _updatingLine.value = lineId
+            try {
+                repo.updateCart(lineId, nextItems.first { it.id == lineId }.quantity)
+                _cart.value = repo.cart()
+            } catch (error: Exception) {
+                _cart.value = previous
+                _message.value = storeErrorMessage(error, copy, repo.isOnline(), copy.updateCartFailed)
+            } finally {
+                _updatingLine.value = null
+            }
+        }
+    }
+
+    fun removeLine(lineId: Long) {
+        val current = _cart.value ?: return
+        val previous = current
+        val nextItems = current.items.filterNot { it.id == lineId }
+        _cart.value = current.copy(
+            items = nextItems,
+            count = nextItems.sumOf { it.quantity },
+            subtotal = nextItems.sumOf { it.subtotal },
+        )
+        viewModelScope.launch {
+            _updatingLine.value = lineId
+            try {
+                repo.removeCart(lineId)
+                _cart.value = repo.cart()
+            } catch (error: Exception) {
+                _cart.value = previous
+                _message.value = storeErrorMessage(error, copy, repo.isOnline(), copy.updateCartFailed)
+            } finally {
+                _updatingLine.value = null
+            }
+        }
     }
 
     fun loadCheckout() = launch(copy.checkoutFailed) {
         _checkout.value = repo.checkout()
+        rememberWhatsapp(_checkout.value?.paymentSettings?.whatsappNumber)
+        if (_whatsappNumber.value.isBlank()) {
+            _checkout.value?.deliverySettings?.contactWhatsapps?.firstOrNull()?.let { rememberWhatsapp(it) }
+        }
+    }
+
+    fun loadWhatsapp() {
+        viewModelScope.launch {
+            try {
+                val options = repo.paymentOptions()
+                rememberWhatsapp(options.paymentSettings?.whatsappNumber)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun rememberWhatsapp(raw: String?) {
+        val digits = raw.orEmpty().filter { it.isDigit() }
+        if (digits.isNotBlank()) _whatsappNumber.value = digits
     }
 
     fun placeOrder(
@@ -257,6 +387,9 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         locationId: String,
         payment: String,
         notes: String,
+        saveDetails: Boolean = true,
+        receipt: java.io.File? = null,
+        receiptMime: String? = null,
         onDone: (Long) -> Unit,
     ) = launch(copy.placeOrderFailed) {
         val body = mutableMapOf(
@@ -266,11 +399,11 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
             "payment_method" to payment,
         )
         if (email.isNotBlank()) body["customer_email"] = email
-        if (session.value.isLoggedIn) body["save_account_details"] = "1"
+        if (session.value.isLoggedIn) body["save_account_details"] = if (saveDetails) "1" else "0"
         if (address.isNotBlank()) body["delivery_address"] = address
         if (locationId.isNotBlank()) body["delivery_location_id"] = locationId
         if (notes.isNotBlank()) body["notes"] = notes
-        val placed = repo.placeOrder(body)
+        val placed = repo.placeOrder(body, receipt, receiptMime)
         if (!placed.success || placed.orderId == null) {
             _message.value = placed.message ?: copy.placeOrderFailed
             return@launch

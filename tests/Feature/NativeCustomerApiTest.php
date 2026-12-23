@@ -334,8 +334,33 @@ class NativeCustomerApiTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('version_code', 10)
             ->assertJsonPath('version_name', '2.1.3')
-            ->assertJsonPath('apk_url', 'https://mdelightsingerstores.com/downloads/mdelight-customer.apk')
+            ->assertJsonPath('apk_url', 'https://mdelightsingerstores.com/downloads/mdelight-customer.apk?v=10')
             ->assertJsonPath('force', true)
             ->assertJsonPath('changelog', 'Bug fixes');
+
+        $cacheControl = (string) $this->getJson('/api/v1/app/android')->headers->get('Cache-Control');
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertStringContainsString('no-cache', $cacheControl);
+    }
+
+    public function test_api_resend_verification_sends_mail_for_unverified_accounts(): void
+    {
+        Notification::fake();
+
+        $user = User::create([
+            'name' => 'Pending App User',
+            'email' => 'pending-app@example.com',
+            'password' => bcrypt('Password123'),
+            'role' => 'customer',
+            'is_active' => true,
+        ]);
+
+        $this->postJson('/api/v1/auth/resend-verification', [
+            'email' => 'pending-app@example.com',
+        ])->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('mail_sent', true);
+
+        Notification::assertSentTo($user, \App\Notifications\VerifyEmail::class);
     }
 }

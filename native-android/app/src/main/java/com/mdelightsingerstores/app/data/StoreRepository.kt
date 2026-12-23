@@ -5,10 +5,15 @@ import com.google.gson.FieldNamingPolicy
 import com.google.gson.GsonBuilder
 import kotlinx.coroutines.flow.first
 import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.io.File
 import java.util.concurrent.TimeUnit
 
 class ApiException(message: String) : Exception(message)
@@ -184,24 +189,46 @@ class StoreRepository(context: Context) {
     }
 
     suspend fun login(email: String, password: String): AuthResponse {
-        val response = api.login(mapOf("email" to email.trim().lowercase(), "password" to password))
-        if (response.success && !response.token.isNullOrBlank()) {
-            sessionStore.saveAuth(response.token, response.user)
-            response.user?.let { cache.saveProfile(it) }
+        return try {
+            val response = api.login(mapOf("email" to email.trim().lowercase(), "password" to password))
+            if (response.success && !response.token.isNullOrBlank()) {
+                sessionStore.saveAuth(response.token, response.user)
+                response.user?.let { cache.saveProfile(it) }
+            }
+            response
+        } catch (error: HttpException) {
+            parseAuthError(error) ?: throw error
         }
-        return response
     }
 
-    suspend fun register(name: String, email: String, password: String, phone: String): AuthResponse {
-        return api.register(
-            mapOf(
-                "name" to name.trim(),
-                "email" to email.trim().lowercase(),
-                "password" to password,
-                "password_confirmation" to password,
-                "phone" to phone.trim(),
+    suspend fun register(name: String, email: String, password: String, phone: String, confirmation: String = password): AuthResponse {
+        return try {
+            api.register(
+                mapOf(
+                    "name" to name.trim(),
+                    "email" to email.trim().lowercase(),
+                    "password" to password,
+                    "password_confirmation" to confirmation,
+                    "phone" to phone.trim(),
+                )
             )
-        )
+        } catch (error: HttpException) {
+            parseAuthError(error) ?: throw error
+        }
+    }
+
+    suspend fun resendVerification(email: String): AuthResponse {
+        return try {
+            api.resendVerification(mapOf("email" to email.trim().lowercase()))
+        } catch (error: HttpException) {
+            parseAuthError(error) ?: throw error
+        }
+    }
+
+    private fun parseAuthError(error: HttpException): AuthResponse? {
+        val raw = error.response()?.errorBody()?.string().orEmpty()
+        if (raw.isBlank()) return null
+        return runCatching { gson.fromJson(raw, AuthResponse::class.java) }.getOrNull()
     }
 
     suspend fun logout() {
@@ -219,8 +246,20 @@ class StoreRepository(context: Context) {
     suspend fun updateCart(lineId: Long, quantity: Int) = api.updateCart(lineId, mapOf("quantity" to quantity))
     suspend fun removeCart(lineId: Long) = api.removeCart(lineId)
     suspend fun checkout() = api.checkout()
-    suspend fun placeOrder(body: Map<String, String>): PlaceOrderResponse {
-        val placed = api.placeOrder(body)
+    suspend fun paymentOptions() = api.paymentOptions()
+    suspend fun placeOrder(body: Map<String, String>, receipt: File? = null, receiptMime: String? = null): PlaceOrderResponse {
+        val placed = if (receipt != null) {
+            val fields = body.mapValues { it.value.toRequestBody("text/plain".toMediaType()) }
+            val mime = receiptMime?.ifBlank { null } ?: "image/jpeg"
+            val part = MultipartBody.Part.createFormData(
+                "bank_receipt",
+                receipt.name,
+                receipt.asRequestBody(mime.toMediaType()),
+            )
+            api.placeOrderWithReceipt(fields, part)
+        } else {
+            api.placeOrder(body)
+        }
         val orderId = placed.orderId
         val guestToken = placed.guestToken
         if (placed.success && orderId != null && !guestToken.isNullOrBlank()) {
@@ -255,9 +294,7 @@ class StoreRepository(context: Context) {
 
     suspend fun androidVersion(): AppVersionResponse? {
         return try {
-            api.androidVersion()
-        } catch (error: HttpException) {
-            if (error.code() == 404) null else throw error
+            api.androidVersion(System.currentTimeMillis())
         } catch (_: Exception) {
             null
         }

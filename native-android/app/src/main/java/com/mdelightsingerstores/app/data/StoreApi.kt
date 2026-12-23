@@ -1,11 +1,16 @@
 package com.mdelightsingerstores.app.data
 
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Part
+import retrofit2.http.PartMap
 import retrofit2.http.Query
 import retrofit2.http.Url
 
@@ -13,8 +18,9 @@ interface StoreApi {
     @GET("home")
     suspend fun home(): HomeResponse
 
+    @retrofit2.http.Headers("Cache-Control: no-cache", "Pragma: no-cache")
     @GET("app/android")
-    suspend fun androidVersion(): AppVersionResponse
+    suspend fun androidVersion(@Query("_") stamp: Long): AppVersionResponse
 
     @GET("categories")
     suspend fun categories(): HomeResponse
@@ -58,6 +64,9 @@ interface StoreApi {
     @POST("auth/register")
     suspend fun register(@Body body: Map<String, String>): AuthResponse
 
+    @POST("auth/resend-verification")
+    suspend fun resendVerification(@Body body: Map<String, String>): AuthResponse
+
     @POST("auth/logout")
     suspend fun logout(): ApiMessage
 
@@ -76,8 +85,18 @@ interface StoreApi {
     @GET("checkout")
     suspend fun checkout(): CheckoutResponse
 
+    @GET("payment-options")
+    suspend fun paymentOptions(): PaymentOptionsResponse
+
     @POST("checkout")
     suspend fun placeOrder(@Body body: Map<String, String>): PlaceOrderResponse
+
+    @Multipart
+    @POST("checkout")
+    suspend fun placeOrderWithReceipt(
+        @PartMap fields: Map<String, @JvmSuppressWildcards RequestBody>,
+        @Part receipt: MultipartBody.Part,
+    ): PlaceOrderResponse
 
     @GET("orders")
     suspend fun orders(): OrdersResponse

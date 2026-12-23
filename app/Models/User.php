@@ -98,10 +98,19 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function sendEmailVerificationNotification(): void
     {
+        $this->deliverEmailVerificationNotification();
+    }
+
+    public function deliverEmailVerificationNotification(): bool
+    {
         try {
             $this->notify(new \App\Notifications\VerifyEmail);
+
+            return true;
         } catch (\Throwable $e) {
             Log::warning('Failed to send verification email to '.$this->email.': '.$e->getMessage());
+
+            return false;
         }
     }
 

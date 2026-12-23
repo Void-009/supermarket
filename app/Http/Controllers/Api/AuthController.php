@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
@@ -52,14 +53,17 @@ class AuthController extends Controller
         ]);
 
         RegistrationGuard::recordSuccessfulRegistration($request);
-        $user->sendEmailVerificationNotification();
+        $mailSent = $user->deliverEmailVerificationNotification();
 
         GuestCart::mergeIntoUser($request, $user);
         $token = $user->createToken('mobile')->plainTextToken;
 
         return response()->json([
             'success' => true,
-            'message' => 'Account created successfully. Please verify your email before signing in.',
+            'message' => $mailSent
+                ? 'Account created successfully. Please verify your email before signing in.'
+                : 'Account created, but the verification email could not be sent. Use Resend verification, then check spam.',
+            'mail_sent' => $mailSent,
             'user' => $this->userPayload($user),
             'token' => $token,
         ], 201);
@@ -206,6 +210,43 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Your account has been deleted.',
+        ]);
+    }
+
+    public function resendVerification(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+        ]);
+
+        $email = Str::lower($validated['email']);
+        $user = User::where('email', $email)->first();
+
+        if ($user && ! $user->hasVerifiedEmail()) {
+            $key = 'verify-resend:'.$user->id;
+
+            if (RateLimiter::tooManyAttempts($key, 3)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Please wait before requesting another verification email.',
+                ], 429);
+            }
+
+            RateLimiter::hit($key, 3600);
+
+            if (! $user->deliverEmailVerificationNotification()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'We could not send the verification email. Please try again shortly.',
+                    'mail_sent' => false,
+                ], 503);
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'If that account still needs verification, we sent another email. Check inbox and spam.',
+            'mail_sent' => true,
         ]);
     }
 

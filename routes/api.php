@@ -63,6 +63,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:register');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
+    Route::post('/auth/resend-verification', [AuthController::class, 'resendVerification'])->middleware('throttle:3,1');
 
     // Guest checkout matches the website: cart and order placement work
     // without an account. A signed-in token still attaches the cart to the user.

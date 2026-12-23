@@ -8,6 +8,8 @@ use App\Models\Item;
 use App\Models\Order;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class GuestCheckoutApiTest extends TestCase
@@ -76,6 +78,33 @@ class GuestCheckoutApiTest extends TestCase
 
         $this->getJson("/api/v1/orders/{$orderId}")
             ->assertUnauthorized();
+    }
+
+    public function test_guest_bank_transfer_can_upload_a_payment_receipt(): void
+    {
+        Storage::fake('local');
+        $item = $this->makeItem();
+        $headers = [
+            'X-MDelight-App' => 'android',
+            'X-Guest-Cart' => 'guestcartreceipt123456',
+        ];
+
+        $this->postJson('/api/v1/cart', ['item_id' => $item->id, 'quantity' => 1], $headers)->assertOk();
+
+        $placed = $this->post('/api/v1/checkout', [
+            'customer_name' => 'Guest Buyer',
+            'customer_phone' => '08012345678',
+            'delivery_method' => 'pickup',
+            'payment_method' => 'bank_transfer',
+            'bank_receipt' => UploadedFile::fake()->image('receipt.jpg'),
+        ], $headers + ['Accept' => 'application/json'])->assertCreated()
+            ->assertJsonPath('success', true);
+
+        $order = Order::find($placed->json('order_id'));
+        $this->assertNotNull($order);
+        $this->assertSame('bank_transfer', $order->payment_method);
+        $this->assertNotEmpty($order->bank_receipt_path);
+        Storage::disk('local')->assertExists($order->bank_receipt_path);
     }
 
     public function test_guest_cart_requires_a_guest_cart_id(): void

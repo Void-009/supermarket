@@ -1,12 +1,18 @@
 package com.mdelightsingerstores.app.ui
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -37,12 +43,27 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -87,8 +108,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.File
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -107,6 +130,8 @@ import com.mdelightsingerstores.app.update.AppUpdate
 import kotlinx.coroutines.delay
 import com.mdelightsingerstores.app.scan.BarcodeCamera
 import com.mdelightsingerstores.app.ui.theme.Emerald
+import com.mdelightsingerstores.app.ui.theme.EmeraldDark
+import com.mdelightsingerstores.app.ui.theme.EmeraldSoft
 import com.mdelightsingerstores.app.ui.theme.MdelightTheme
 import com.mdelightsingerstores.app.ui.theme.Navy
 
@@ -129,11 +154,13 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
     val fromCache by viewModel.fromCache.collectAsState()
     val update by viewModel.update.collectAsState()
     val updating by viewModel.updating.collectAsState()
+    val whatsapp by viewModel.whatsappNumber.collectAsState()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         viewModel.loadHome()
         viewModel.refreshCart()
+        viewModel.loadWhatsapp()
         viewModel.checkForUpdate(context)
     }
     LaunchedEffect(online) {
@@ -155,9 +182,12 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
             topBar = {
                 TopAppBar(
                     title = {
-                        Column {
-                            Text("M-DELIGHT", fontWeight = FontWeight.Bold)
-                            Text("SINGER STORES", style = MaterialTheme.typography.labelSmall, color = Color(0xFFA7F3D0))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StoreLogo(Modifier.size(36.dp))
+                            Column {
+                                Text("M-DELIGHT", fontWeight = FontWeight.Bold)
+                                Text("SINGER STORES", style = MaterialTheme.typography.labelSmall, color = Color(0xFFA7F3D0))
+                            }
                         }
                     },
                     actions = {
@@ -222,6 +252,13 @@ fun MdelightAppRoot(viewModel: StoreViewModel) {
                         composable("orders") { OrdersScreen(viewModel, nav, copy) }
                         composable("order/{id}") { entry -> OrderScreen(viewModel, copy, entry.arguments?.getString("id")?.toLongOrNull() ?: 0L) }
                     }
+                }
+                if (whatsapp.isNotBlank() && !route.startsWith("scan")) {
+                    WhatsAppFab(
+                        label = copy.chatWhatsapp,
+                        onClick = { openWhatsapp(context, whatsapp) },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 72.dp),
+                    )
                 }
                 sheetItem?.let { card ->
                     ProductSheet(
@@ -313,21 +350,11 @@ private fun HomeScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
                 }
             }
             item {
+                Text(copy.browse.uppercase(), color = Emerald, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium)
                 SectionHeader(copy.shopByCategory, copy.viewAll) { nav.navigate("shop") }
                 Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(home?.categories.orEmpty()) { category ->
-                        Card(
-                            Modifier.width(132.dp).clickable { nav.navigate("shop/${category.slug}") },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        ) {
-                            Column(Modifier.padding(10.dp)) {
-                                ProductImage(category.imageUrl, category.name.orEmpty(), Modifier.fillMaxWidth().height(84.dp))
-                                Text(category.name.orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                            }
-                        }
-                    }
+                CategoryMarquee(home?.categories.orEmpty(), copy) { category ->
+                    nav.navigate("shop/${category.slug}")
                 }
             }
             item {
@@ -337,9 +364,9 @@ private fun HomeScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
                 if (deals.isEmpty() && home != null) {
                     EmptyState(copy.noProducts, copy.noProductsDesc)
                 } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(deals) { item ->
-                            ProductCard(item, copy, Modifier.width(156.dp), compact = true) { onOpen(item) }
+                            ProductCard(item, copy, Modifier.width(168.dp), compact = true) { onOpen(item) }
                         }
                     }
                 }
@@ -351,9 +378,9 @@ private fun HomeScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
                 if (arrivals.isEmpty() && home != null) {
                     EmptyState(copy.noProducts, copy.noProductsDesc)
                 } else {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(arrivals) { item ->
-                            ProductCard(item, copy, Modifier.width(156.dp), compact = true) { onOpen(item) }
+                            ProductCard(item, copy, Modifier.width(168.dp), compact = true) { onOpen(item) }
                         }
                     }
                 }
@@ -374,10 +401,11 @@ private fun SectionHeader(title: String, action: String, onAction: () -> Unit) {
 @Composable
 private fun ShopScreen(viewModel: StoreViewModel, copy: Copy, slug: String?, onOpen: (ItemCard) -> Unit) {
     val items by viewModel.items.collectAsState()
+    val home by viewModel.home.collectAsState()
     val refreshing by viewModel.refreshing.collectAsState()
     LaunchedEffect(slug) { viewModel.loadItems(slug, null) }
     Column(Modifier.fillMaxSize().padding(12.dp)) {
-        Text(if (slug.isNullOrBlank()) copy.shop else slug.replace('-', ' '), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+        Text(categoryTitle(slug, home?.categories.orEmpty(), copy.shop), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
         PullToRefreshBox(
             isRefreshing = refreshing,
@@ -387,9 +415,14 @@ private fun ShopScreen(viewModel: StoreViewModel, copy: Copy, slug: String?, onO
             if (items.isEmpty()) {
                 EmptyState(copy.noProducts, copy.noProductsDesc)
             } else {
-                LazyVerticalGrid(GridCells.Fixed(2), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyVerticalGrid(
+                    GridCells.Fixed(2),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp),
+                ) {
                     items(items) { item ->
-                        ProductCard(item, copy, onClick = { onOpen(item) })
+                        ProductCard(item, copy, Modifier.fillMaxWidth(), onClick = { onOpen(item) })
                     }
                 }
             }
@@ -408,22 +441,30 @@ private fun ItemScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
     }
     var qty by remember(id) { mutableIntStateOf(1) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProductImage(detail.imageUrl, detail.label(), Modifier.fillMaxWidth().height(240.dp))
-        Text(detail.label(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(naira(detail.effectivePrice), color = Emerald, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(if (detail.isPurchasableOnline) copy.inStock else copy.outOfStock, color = if (detail.isPurchasableOnline) Emerald else MaterialTheme.colorScheme.error)
-        Text("${copy.availableQty}: ${detail.availableQty()}", fontWeight = FontWeight.Medium)
-        if (!detail.description.isNullOrBlank()) Text(detail.description)
-        if (detail.isPurchasableOnline) {
-            QuantityStepper(qty, detail.availableQty()) { qty = it }
-        }
-        Button(
-            onClick = { viewModel.addToCart(detail.id, qty.coerceIn(1, detail.availableQty().coerceAtLeast(1))) },
-            enabled = detail.isPurchasableOnline,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Emerald),
-        ) {
-            Text(if (detail.isPurchasableOnline) copy.addToCart else copy.unavailable)
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ProductImage(detail.imageUrl, detail.label(), Modifier.fillMaxWidth().height(240.dp))
+                if (!detail.categoryName.isNullOrBlank()) {
+                    Text(detail.categoryName.orEmpty(), color = Emerald, fontWeight = FontWeight.SemiBold)
+                }
+                Text(detail.label(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(naira(detail.effectivePrice), color = Emerald, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(if (detail.isPurchasableOnline) copy.inStock else copy.outOfStock, color = if (detail.isPurchasableOnline) Emerald else MaterialTheme.colorScheme.error)
+                Text("${copy.availableQty}: ${detail.availableQty()}", fontWeight = FontWeight.Medium)
+                if (!detail.description.isNullOrBlank()) Text(detail.description)
+                if (detail.isPurchasableOnline) {
+                    QuantityStepper(qty, detail.availableQty()) { qty = it }
+                }
+                Button(
+                    onClick = { viewModel.addToCart(detail.id, qty.coerceIn(1, detail.availableQty().coerceAtLeast(1))) },
+                    enabled = detail.isPurchasableOnline,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text(if (detail.isPurchasableOnline) copy.addToCart else copy.unavailable)
+                }
+            }
         }
         if (detail.variations.isNotEmpty()) {
             Text(copy.otherSizes, fontWeight = FontWeight.SemiBold)
@@ -462,17 +503,14 @@ private fun SearchScreen(viewModel: StoreViewModel, copy: Copy, onOpen: (ItemCar
         viewModel.suggest(query.trim())
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        OutlinedTextField(
+        BrandField(
             query,
             { query = it },
-            Modifier.fillMaxWidth(),
-            label = { Text(copy.searchHint) },
-            singleLine = true,
+            copy.searchHint,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { runSearch() }),
         )
         Spacer(Modifier.height(8.dp))
-        Button(onClick = { runSearch() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text(copy.search) }
+        Button(onClick = { runSearch() }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald), shape = RoundedCornerShape(14.dp)) { Text(copy.search) }
         Spacer(Modifier.height(12.dp))
         if (results.isNotEmpty() && query.isNotBlank()) {
             Text(copy.suggestions, fontWeight = FontWeight.SemiBold)
@@ -584,39 +622,122 @@ private fun ScanScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
 @Composable
 private fun CartScreen(viewModel: StoreViewModel, nav: NavHostController, copy: Copy) {
     val cart by viewModel.cart.collectAsState()
-    LaunchedEffect(Unit) { viewModel.refreshCart() }
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text(copy.cart, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        if (cart?.items.isNullOrEmpty()) {
-            EmptyState(copy.emptyCart, copy.emptyCartDesc, copy.continueShopping) { nav.navigate("shop") }
+    val updatingLine by viewModel.updatingLine.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refreshCart(silent = true) }
+    val lines = cart?.items.orEmpty()
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(copy.shoppingCart, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("${cart?.count ?: 0} ${copy.itemsInCart}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (lines.isEmpty()) {
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier.size(88.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Default.ShoppingCart, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
+                    }
+                    Text(copy.emptyCart, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Text(copy.emptyCartDesc, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(
+                        onClick = { nav.navigate("shop") },
+                        colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Icon(Icons.Default.ShoppingBag, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(copy.continueShopping)
+                    }
+                }
+            }
         } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(cart?.items.orEmpty()) { line ->
-                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(lines, key = { it.id }) { line ->
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    ) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            ProductImage(line.image, line.name.orEmpty(), Modifier.size(56.dp))
+                            ProductImage(line.image, line.name.orEmpty(), Modifier.size(76.dp))
                             Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(line.name.orEmpty())
-                                Text(naira(line.price), color = Emerald)
-                                Row {
-                                    TextButton(onClick = { viewModel.updateQuantity(line.id, line.quantity - 1) }) { Text("-") }
-                                    Text("${line.quantity}", Modifier.padding(top = 12.dp))
-                                    TextButton(onClick = { viewModel.updateQuantity(line.id, line.quantity + 1) }) { Text("+") }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(line.name.orEmpty(), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        if (!line.category.isNullOrBlank()) {
+                                            Text(line.category.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                    IconButton(onClick = { viewModel.removeLine(line.id) }, enabled = updatingLine != line.id) {
+                                        Icon(Icons.Default.Delete, contentDescription = copy.remove, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Text("${copy.unitPrice}: ${naira(line.price)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        TextButton(
+                                            onClick = { if (line.quantity > 1) viewModel.updateQuantity(line.id, line.quantity - 1) },
+                                            enabled = updatingLine != line.id && line.quantity > 1,
+                                        ) { Text("-") }
+                                        Text("${line.quantity}", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        TextButton(
+                                            onClick = { viewModel.updateQuantity(line.id, line.quantity + 1) },
+                                            enabled = updatingLine != line.id && (line.max == null || line.quantity < (line.max ?: 99)),
+                                        ) { Text("+") }
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("${naira(line.price)} × ${line.quantity}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                                        Text(naira(line.price * line.quantity), color = Emerald, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            Text("${copy.total} ${naira(cart?.subtotal ?: 0.0)}", fontWeight = FontWeight.Bold)
-            Button(
-                onClick = { nav.navigate("checkout") },
-                enabled = (cart?.items?.isNotEmpty() == true),
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Emerald),
-            ) { Text(copy.checkout) }
+            Card(
+                Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(copy.orderSummary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(copy.subtotal, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(naira(cart?.subtotal ?: 0.0), fontWeight = FontWeight.SemiBold)
+                    }
+                    Text(copy.deliveryFeeNote, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(copy.total, fontWeight = FontWeight.Bold)
+                        Text(naira(cart?.subtotal ?: 0.0), color = Emerald, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                    }
+                    OutlinedButton(onClick = { nav.navigate("shop") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Text(copy.continueShopping)
+                    }
+                    Button(
+                        onClick = { nav.navigate("checkout") },
+                        enabled = lines.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                        shape = RoundedCornerShape(14.dp),
+                    ) { Text(copy.proceedCheckout) }
+                }
+            }
         }
     }
 }
@@ -624,16 +745,45 @@ private fun CartScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
 @Composable
 private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, copy: Copy) {
     val checkout by viewModel.checkout.collectAsState()
+    val cart by viewModel.cart.collectAsState()
     val session by viewModel.session.collectAsState()
-    LaunchedEffect(Unit) { viewModel.loadCheckout() }
+    val whatsapp by viewModel.whatsappNumber.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        viewModel.loadCheckout()
+        viewModel.refreshCart(silent = true)
+        viewModel.loadWhatsapp()
+    }
     var name by remember { mutableStateOf(session.name) }
     var phone by remember { mutableStateOf("") }
     var email by remember { mutableStateOf(session.email) }
     var method by remember { mutableStateOf("pickup") }
     var address by remember { mutableStateOf("") }
     var locationId by remember { mutableStateOf("") }
-    var payment by remember { mutableStateOf("cash_on_delivery") }
     var notes by remember { mutableStateOf("") }
+    var saveDetails by remember { mutableStateOf(true) }
+    var bankOpen by remember { mutableStateOf(false) }
+    var summaryOpen by remember { mutableStateOf(false) }
+    var attempted by remember { mutableStateOf(false) }
+    var receiptFile by remember { mutableStateOf<File?>(null) }
+    var receiptName by remember { mutableStateOf("") }
+    var receiptMime by remember { mutableStateOf("image/jpeg") }
+    var receiptError by remember { mutableStateOf<String?>(null) }
+    val payment = "bank_transfer"
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val copied = copyReceipt(context, uri, copy)
+        if (copied.error != null) {
+            receiptError = copied.error
+            receiptFile = null
+            receiptName = ""
+        } else {
+            receiptFile = copied.file
+            receiptName = copied.name
+            receiptMime = copied.mime
+            receiptError = null
+        }
+    }
     LaunchedEffect(checkout?.user) {
         checkout?.user?.let {
             if (name.isBlank()) name = it.name.orEmpty()
@@ -642,44 +792,240 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
             if (address.isBlank()) address = it.address.orEmpty()
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(copy.checkout, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    val selectedLocation = checkout?.deliveryLocations.orEmpty().firstOrNull { it.id.toString() == locationId }
+    val deliveryFee = if (method == "delivery" && checkout?.deliverySettings?.showFeeSelector != false && checkout?.cart?.isBulkOrder != true) {
+        selectedLocation?.cost?.toDoubleOrNull() ?: 0.0
+    } else {
+        0.0
+    }
+    val subtotal = checkout?.cart?.subtotal ?: cart?.subtotal ?: 0.0
+    val nameError = attempted && name.isBlank()
+    val phoneError = attempted && (phone.isBlank() || phone.filter { it.isDigit() }.length < 10)
+    val emailError = attempted && email.isNotBlank() && !email.contains("@")
+    val areaNeeded = method == "delivery" && checkout?.deliverySettings?.showFeeSelector != false
+    val areaError = attempted && areaNeeded && locationId.isBlank()
+    val addressError = attempted && method == "delivery" && address.isBlank()
+    val receiptMissing = receiptFile == null
+    val canPlace = !receiptMissing
+    val agentWhatsapp = checkout?.deliverySettings?.contactWhatsapps.orEmpty().firstOrNull().orEmpty().ifBlank { whatsapp }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(copy.checkout, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Text("1  ${copy.cart}", color = Emerald, fontWeight = FontWeight.SemiBold)
+            Text("2  ${copy.checkout}", color = Emerald, fontWeight = FontWeight.Bold)
+            Text("3  ${copy.order}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (!session.isLoggedIn) {
             Text(copy.guestCheckoutHint, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("${copy.subtotal} ${naira(checkout?.cart?.subtotal ?: 0.0)}")
-        OutlinedTextField(name, { name = it }, label = { Text(copy.name) }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(phone, { phone = it }, label = { Text(copy.phone) }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(email, { email = it }, label = { Text(copy.emailOptional) }, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(method == "pickup", { method = "pickup" }, { Text(copy.pickup) })
-            FilterChip(method == "delivery", { method = "delivery" }, { Text(copy.delivery) })
-        }
-        if (method == "delivery") {
-            OutlinedTextField(address, { address = it }, label = { Text(copy.deliveryAddress) }, modifier = Modifier.fillMaxWidth())
-            checkout?.deliveryLocations.orEmpty().forEach { location ->
-                FilterChip(locationId == location.id.toString(), { locationId = location.id.toString() }, { Text("${location.name} (${location.cost ?: "0"})") })
+        if (attempted && (nameError || phoneError || emailError || areaError || addressError || receiptMissing)) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2))) {
+                Text(copy.requiredField, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(12.dp))
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(payment == "cash_on_delivery", { payment = "cash_on_delivery" }, { Text(copy.cash) })
-            FilterChip(payment == "bank_transfer", { payment = "bank_transfer" }, { Text(copy.bankTransfer) })
-        }
-        if (payment == "bank_transfer") {
-            checkout?.bankAccounts.orEmpty().forEach { bank ->
-                Text("${bank.bankName}: ${bank.accountName} ${bank.accountNumber}")
+        SectionCard(copy.contactInfo, Icons.Default.Person) {
+            BrandField(name, { name = it }, copy.fullName, isError = nameError, errorText = copy.requiredField)
+            BrandField(
+                phone,
+                { phone = it },
+                copy.phone,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                isError = phoneError,
+                errorText = if (phone.isBlank()) copy.requiredField else copy.invalidPhone,
+            )
+            BrandField(
+                email,
+                { email = it },
+                copy.emailOptional,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                isError = emailError,
+                errorText = copy.invalidEmail,
+            )
+            if (session.isLoggedIn) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = saveDetails, onCheckedChange = { saveDetails = it })
+                    Text(copy.saveDetails)
+                }
             }
         }
-        OutlinedTextField(notes, { notes = it }, label = { Text(copy.notes) }, modifier = Modifier.fillMaxWidth())
+        SectionCard(copy.deliveryMethod, Icons.Default.LocalShipping) {
+            ChoiceCard(method == "pickup", copy.storePickup, copy.storePickupDesc, copy.free) { method = "pickup" }
+            ChoiceCard(method == "delivery", copy.homeDelivery, copy.homeDeliveryDesc) { method = "delivery" }
+            if (method == "delivery") {
+                if (checkout?.deliverySettings?.showFeeSelector != false) {
+                    Text(copy.deliveryArea, fontWeight = FontWeight.SemiBold, color = if (areaError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    checkout?.deliveryLocations.orEmpty().forEach { location ->
+                        ChoiceCard(
+                            locationId == location.id.toString(),
+                            location.name.orEmpty(),
+                            location.description.orEmpty().ifBlank { copy.selectArea },
+                            naira(location.cost?.toDoubleOrNull() ?: 0.0),
+                        ) { locationId = location.id.toString() }
+                    }
+                    if (areaError) Text(copy.selectDeliveryAreaError, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                } else if (!checkout?.deliverySettings?.contactMessage.isNullOrBlank()) {
+                    Text(checkout?.deliverySettings?.contactMessage.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (agentWhatsapp.isNotBlank()) {
+                        Button(
+                            onClick = { openWhatsapp(context, agentWhatsapp) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Icon(Icons.Default.Chat, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(copy.chatWhatsapp)
+                        }
+                    }
+                }
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, if (addressError) MaterialTheme.colorScheme.error else Color(0xFFF59E0B)),
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(copy.streetAddress, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleMedium, color = Color(0xFFB45309))
+                        Text(copy.streetAddressHint, color = Color(0xFF92400E), style = MaterialTheme.typography.bodySmall)
+                        BrandField(
+                            address,
+                            { address = it },
+                            copy.streetAddressHint,
+                            prominent = true,
+                            isError = addressError,
+                            errorText = copy.enterDeliveryAddress,
+                            singleLine = false,
+                        )
+                    }
+                }
+                if (checkout?.cart?.isBulkOrder == true) {
+                    Text(copy.bulkDeliveryNote, color = Color(0xFFB45309), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        SectionCard(copy.paymentMethod, Icons.Default.Payment) {
+            ChoiceCard(
+                selected = false,
+                title = copy.cash,
+                subtitle = copy.cashUnavailable,
+                trailing = "COD",
+                enabled = false,
+                struck = true,
+            ) { }
+            ChoiceCard(true, copy.bankTransfer, copy.bankTransferDesc, copy.payByTransfer) { }
+            FoldSection(copy.bankDetails, bankOpen, { bankOpen = !bankOpen }, copy.tapToReveal) {
+                checkout?.paymentSettings?.bankTransferInstructions?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val accounts = checkout?.bankAccounts.orEmpty().ifEmpty {
+                    listOfNotNull(
+                        checkout?.paymentSettings?.let {
+                            com.mdelightsingerstores.app.data.BankAccount(it.bankName, it.accountName, it.accountNumber)
+                        },
+                    )
+                }
+                accounts.forEach { bank ->
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(bank.bankName.orEmpty(), fontWeight = FontWeight.Bold)
+                            Text("${copy.accountName}: ${bank.accountName.orEmpty()}")
+                            CopyableAccountRow(copy.accountNumber, bank.accountNumber.orEmpty(), copy.copyAccount) {
+                                copyText(context, bank.accountNumber.orEmpty(), copy.copiedAccount)
+                            }
+                        }
+                    }
+                }
+            }
+            Text(copy.uploadReceipt, fontWeight = FontWeight.SemiBold)
+            Text(copy.uploadReceiptDesc, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            if (receiptFile == null) {
+                OutlinedButton(
+                    onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "application/pdf")) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(Icons.Default.UploadFile, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(copy.uploadReceipt)
+                }
+            } else {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = EmeraldSoft)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(copy.receiptAttached, color = EmeraldDark, fontWeight = FontWeight.Bold)
+                        Text(receiptName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "application/pdf")) }) { Text(copy.changeFile, color = Emerald) }
+                            TextButton(onClick = { receiptFile = null; receiptName = "" }) { Text(copy.removeFile) }
+                        }
+                    }
+                }
+            }
+            if (!receiptError.isNullOrBlank()) {
+                Text(receiptError.orEmpty(), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+            } else if (attempted && receiptMissing) {
+                Text(copy.uploadReceiptError, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        SectionCard(copy.orderNotes, Icons.Default.ReceiptLong) {
+            BrandField(notes, { notes = it }, copy.specialInstructions)
+        }
+        FoldSection(copy.yourOrder, summaryOpen, { summaryOpen = !summaryOpen }, copy.viewOrderSummary) {
+            cart?.items.orEmpty().forEach { line ->
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(line.name.orEmpty(), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${copy.unitPrice}: ${naira(line.price)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text("${naira(line.price)} × ${line.quantity} = ${naira(line.price * line.quantity)}", fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(copy.subtotal)
+                Text(naira(subtotal), fontWeight = FontWeight.SemiBold)
+            }
+            if (method == "delivery") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(copy.delivery)
+                    Text(if (deliveryFee > 0) naira(deliveryFee) else copy.deliveryFeeNote)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(copy.total, fontWeight = FontWeight.Bold)
+                Text(naira(subtotal + deliveryFee), color = Emerald, fontWeight = FontWeight.ExtraBold)
+            }
+        }
         Button(
             onClick = {
-                viewModel.placeOrder(name, phone, email, method, address, locationId, payment, notes) { orderId ->
+                attempted = true
+                val badName = name.isBlank()
+                val badPhone = phone.isBlank() || phone.filter { it.isDigit() }.length < 10
+                val badEmail = email.isNotBlank() && !email.contains("@")
+                val badArea = areaNeeded && locationId.isBlank()
+                val badAddress = method == "delivery" && address.isBlank()
+                if (badName || badPhone || badEmail || badArea || badAddress) {
+                    return@Button
+                }
+                if (receiptFile == null) {
+                    receiptError = copy.uploadReceiptError
+                    return@Button
+                }
+                viewModel.placeOrder(name, phone, email, method, address, locationId, payment, notes, saveDetails, receiptFile, receiptMime) { orderId ->
                     nav.navigate("order/$orderId")
                 }
             },
+            enabled = canPlace,
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Emerald),
-        ) { Text(copy.placeOrder) }
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Emerald,
+                disabledContainerColor = Color(0xFFFEF3C7),
+                disabledContentColor = Color(0xFF92400E),
+            ),
+            shape = RoundedCornerShape(14.dp),
+        ) { Text(if (canPlace) "${copy.placeOrder} — ${naira(subtotal + deliveryFee)}" else copy.uploadReceiptCta) }
+        if (!canPlace) {
+            Text(copy.uploadReceiptError, color = Color(0xFFB45309), fontWeight = FontWeight.SemiBold)
+        }
+        OutlinedButton(onClick = { nav.navigate("cart") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+            Text(copy.backToCart)
+        }
+        Spacer(Modifier.height(72.dp))
     }
 }
 
@@ -687,26 +1033,66 @@ private fun CheckoutScreen(viewModel: StoreViewModel, nav: NavHostController, co
 private fun LoginScreen(viewModel: StoreViewModel, nav: NavHostController, copy: Copy) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var attempted by remember { mutableStateOf(false) }
     val authError by viewModel.authError.collectAsState()
+    val needsVerification by viewModel.needsVerification.collectAsState()
+    val verifyEmail by viewModel.verifyEmail.collectAsState()
     LaunchedEffect(Unit) { viewModel.clearAuthError() }
+    val emailError = attempted && (email.isBlank() || !email.contains("@"))
+    val passwordError = attempted && password.isBlank()
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(copy.signIn, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        OutlinedTextField(
-            email,
-            { email = it; viewModel.clearAuthError() },
-            label = { Text(copy.email) },
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-        )
-        OutlinedTextField(password, { password = it; viewModel.clearAuthError() }, label = { Text(copy.password) }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        if (!authError.isNullOrBlank()) {
-            Text(authError.orEmpty(), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+        AuthBrandHeader(copy.welcomeBack, copy.signInSubtitle)
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BrandField(
+                    email,
+                    { email = it; viewModel.clearAuthError() },
+                    copy.emailAddress,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                    isError = emailError,
+                    errorText = if (email.isBlank()) copy.requiredField else copy.invalidEmail,
+                )
+                BrandField(
+                    password,
+                    { password = it; viewModel.clearAuthError() },
+                    copy.password,
+                    visualTransformation = PasswordVisualTransformation(),
+                    isError = passwordError,
+                    errorText = copy.requiredField,
+                )
+                if (!authError.isNullOrBlank()) {
+                    Text(authError.orEmpty(), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+                }
+                if (needsVerification) {
+                    Text(copy.verifyEmailHint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(
+                        onClick = { viewModel.resendVerification(email.ifBlank { verifyEmail }) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    ) { Text(copy.resendVerification) }
+                }
+                Button(
+                    onClick = {
+                        attempted = true
+                        if (email.isBlank() || !email.contains("@") || password.isBlank()) return@Button
+                        viewModel.login(email, password) { nav.navigate("account") }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text(copy.signIn) }
+            }
         }
-        Button(onClick = { viewModel.login(email, password) { nav.navigate("account") } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text(copy.signIn) }
-        TextButton(onClick = { nav.navigate("register") }) { Text(copy.createAccount) }
+        TextButton(onClick = { nav.navigate("register") }) { Text(copy.createAccount, color = Emerald, fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -716,34 +1102,61 @@ private fun RegisterScreen(viewModel: StoreViewModel, nav: NavHostController, co
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var attempted by remember { mutableStateOf(false) }
     val authError by viewModel.authError.collectAsState()
     LaunchedEffect(Unit) { viewModel.clearAuthError() }
+    val nameError = attempted && name.isBlank()
+    val emailError = attempted && (email.isBlank() || !email.contains("@"))
+    val passwordError = attempted && password.length < 8
+    val confirmError = attempted && confirmation != password
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(copy.createAccount, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        OutlinedTextField(name, { name = it; viewModel.clearAuthError() }, label = { Text(copy.name) }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(
-            email,
-            { email = it; viewModel.clearAuthError() },
-            label = { Text(copy.email) },
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
-        )
-        OutlinedTextField(
-            phone,
-            { phone = it; viewModel.clearAuthError() },
-            label = { Text(copy.phone) },
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
-        )
-        OutlinedTextField(password, { password = it; viewModel.clearAuthError() }, label = { Text(copy.password) }, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        if (!authError.isNullOrBlank()) {
-            Text(authError.orEmpty(), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+        AuthBrandHeader(copy.createAccount, copy.startShopping)
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BrandField(name, { name = it; viewModel.clearAuthError() }, copy.fullName, isError = nameError, errorText = copy.requiredField)
+                BrandField(
+                    email,
+                    { email = it; viewModel.clearAuthError() },
+                    copy.emailAddress,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                    isError = emailError,
+                    errorText = if (email.isBlank()) copy.requiredField else copy.invalidEmail,
+                )
+                BrandField(
+                    phone,
+                    { phone = it; viewModel.clearAuthError() },
+                    copy.phoneOptional,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
+                )
+                BrandField(password, { password = it; viewModel.clearAuthError() }, copy.password, visualTransformation = PasswordVisualTransformation(), isError = passwordError, errorText = copy.passwordHint)
+                Text(copy.passwordHint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                BrandField(confirmation, { confirmation = it; viewModel.clearAuthError() }, copy.confirmPassword, visualTransformation = PasswordVisualTransformation(), isError = confirmError, errorText = copy.passwordMismatch)
+                if (!authError.isNullOrBlank()) {
+                    Text(authError.orEmpty(), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)
+                }
+                Button(
+                    onClick = {
+                        attempted = true
+                        if (name.isBlank() || email.isBlank() || !email.contains("@") || password.length < 8 || confirmation != password) return@Button
+                        viewModel.register(name, email, password, phone, confirmation) { nav.navigate("login") }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text(copy.createAccount) }
+            }
         }
-        Button(onClick = { viewModel.register(name, email, password, phone) { nav.navigate("login") } }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text(copy.register) }
-        TextButton(onClick = { nav.navigate("login") }) { Text(copy.alreadyHaveAccount) }
+        TextButton(onClick = { nav.navigate("login") }) { Text(copy.alreadyHaveAccount, color = Emerald, fontWeight = FontWeight.SemiBold) }
         Text(copy.verifyEmailHint, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -751,42 +1164,54 @@ private fun RegisterScreen(viewModel: StoreViewModel, nav: NavHostController, co
 @Composable
 private fun AccountScreen(viewModel: StoreViewModel, nav: NavHostController, copy: Copy) {
     val session by viewModel.session.collectAsState()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(copy.settings, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(copy.theme, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(session.themeMode == "system", { viewModel.setThemeMode("system") }, { Text(copy.themeSystem) })
-            FilterChip(session.themeMode == "light", { viewModel.setThemeMode("light") }, { Text(copy.themeLight) })
-            FilterChip(session.themeMode == "dark", { viewModel.setThemeMode("dark") }, { Text(copy.themeDark) })
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Navy),
+        ) {
+            Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                StoreLogo(Modifier.size(64.dp))
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Text(if (session.isLoggedIn) session.name.ifBlank { copy.account } else copy.account, color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    Text(if (session.isLoggedIn) session.email else copy.signInPrompt, color = Color(0xFFA7F3D0), style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
-        Text(copy.language, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(session.language != "ha", { viewModel.setLanguage("en") }, { Text(copy.english) })
-            FilterChip(session.language == "ha", { viewModel.setLanguage("ha") }, { Text(copy.hausa) })
+        SectionCard(copy.theme, Icons.Default.DarkMode) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(session.themeMode == "system", { viewModel.setThemeMode("system") }, { Text(copy.themeSystem) })
+                FilterChip(session.themeMode == "light", { viewModel.setThemeMode("light") }, { Text(copy.themeLight) })
+                FilterChip(session.themeMode == "dark", { viewModel.setThemeMode("dark") }, { Text(copy.themeDark) })
+            }
         }
-        Spacer(Modifier.height(8.dp))
+        SectionCard(copy.language, Icons.Default.Language) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(session.language != "ha", { viewModel.setLanguage("en") }, { Text(copy.english) })
+                FilterChip(session.language == "ha", { viewModel.setLanguage("ha") }, { Text(copy.hausa) })
+            }
+        }
         if (!session.isLoggedIn) {
-            Text(copy.signInPrompt)
-            Button(onClick = { nav.navigate("login") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text(copy.signIn) }
-            Button(onClick = { nav.navigate("register") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text(copy.createAccount) }
+            AccountActionRow(Icons.Default.Lock, copy.signIn, copy.signInSubtitle) { nav.navigate("login") }
+            AccountActionRow(Icons.Default.PersonAdd, copy.createAccount, copy.startShopping) { nav.navigate("register") }
+            AccountActionRow(Icons.Default.ShoppingCart, copy.cart, copy.guestCheckoutHint) { nav.navigate("cart") }
             session.lastGuestOrder?.let { guestOrder ->
-                Button(onClick = { nav.navigate("order/${guestOrder.orderId}") }, modifier = Modifier.fillMaxWidth()) { Text(copy.lastGuestOrder) }
+                AccountActionRow(Icons.Default.ReceiptLong, copy.lastGuestOrder, "${copy.order} #${guestOrder.orderId}") {
+                    nav.navigate("order/${guestOrder.orderId}")
+                }
             }
         } else {
-            Text(session.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(session.email)
-            Button(onClick = { nav.navigate("orders") }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) { Text(copy.myOrders) }
-            Button(onClick = { nav.navigate("cart") }, modifier = Modifier.fillMaxWidth()) { Text(copy.cart) }
-            Button(
-                onClick = {
-                    FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
-                        viewModel.registerPush(token)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(copy.enableNotifications) }
-            TextButton(onClick = { viewModel.logout() }) { Text(copy.signOut) }
+            AccountActionRow(Icons.Default.ReceiptLong, copy.myOrders, copy.orderHistory) { nav.navigate("orders") }
+            AccountActionRow(Icons.Default.ShoppingCart, copy.cart, copy.shoppingCart) { nav.navigate("cart") }
+            AccountActionRow(Icons.Default.Notifications, copy.enableNotifications, copy.notificationsOn) {
+                FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                    viewModel.registerPush(token)
+                }
+            }
+            AccountActionRow(Icons.AutoMirrored.Filled.Logout, copy.signOut) { viewModel.logout() }
         }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -801,13 +1226,18 @@ private fun OrdersScreen(viewModel: StoreViewModel, nav: NavHostController, copy
             item { EmptyState(copy.noOrders, copy.signInPrompt) }
         }
         items(orders) { order ->
-            Card(Modifier.fillMaxWidth().clickable { nav.navigate("order/${order.id}") }, shape = RoundedCornerShape(14.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Card(
+                Modifier.fillMaxWidth().clickable { nav.navigate("order/${order.id}") },
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("${copy.order} #${order.id}", fontWeight = FontWeight.Bold)
-                    Text("${copy.status}: ${order.status.orEmpty()} · ${naira(order.totalAmount)}")
+                    Text("${copy.status}: ${order.status.orEmpty()} · ${naira(order.totalAmount)}", color = Emerald, fontWeight = FontWeight.SemiBold)
                     Text("${copy.payment}: ${order.paymentMethod.orEmpty()} (${order.paymentStatus.orEmpty()})")
-                    if (!order.createdAt.isNullOrBlank()) Text("${copy.placedOn}: ${order.createdAt}")
-                    Text(order.itemNames.filterNotNull().joinToString())
+                    if (!order.createdAt.isNullOrBlank()) Text("${copy.placedOn}: ${order.createdAt}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(order.itemNames.filterNotNull().joinToString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -824,26 +1254,31 @@ private fun OrderScreen(viewModel: StoreViewModel, copy: Copy, id: Long) {
         if (detail == null) {
             Text(copy.loadingOrder)
         } else {
-            if (justPlaced == detail.id) {
-                Text(copy.orderPlaced, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Emerald)
-                Text(copy.thankYouOrder)
-            }
-            Text("${copy.order} #${detail.id}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text("${copy.status}: ${detail.status}")
-            if (detail.statusSteps.isNotEmpty() && !detail.isCancelled) {
-                Text(detail.statusSteps.joinToString(" → ") { step ->
-                    if (step == detail.status) "[$step]" else step
-                })
-            }
-            Text("${copy.payment}: ${detail.paymentMethod} (${detail.paymentStatus})")
-            if (!detail.paymentReference.isNullOrBlank()) Text("${copy.reference}: ${detail.paymentReference}")
-            if (!detail.createdAt.isNullOrBlank()) Text("${copy.placedOn}: ${detail.createdAt}")
-            if (!detail.deliveryMethod.isNullOrBlank()) Text("${copy.delivery}: ${detail.deliveryMethod}")
-            if (!detail.deliveryLocation.isNullOrBlank()) Text(detail.deliveryLocation.orEmpty())
-            if (!detail.deliveryAddress.isNullOrBlank()) Text(detail.deliveryAddress.orEmpty())
-            Text("${copy.total} ${naira(detail.totalAmount)}")
-            detail.items.forEach { line ->
-                Text("${line.quantity} × ${line.name}  ${naira(line.lineTotal)}")
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (justPlaced == detail.id) {
+                        Text(copy.orderPlaced, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Emerald)
+                        Text(copy.thankYouOrder)
+                    }
+                    Text("${copy.order} #${detail.id}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("${copy.status}: ${detail.status}", color = Emerald, fontWeight = FontWeight.SemiBold)
+                    if (detail.statusSteps.isNotEmpty() && !detail.isCancelled) {
+                        Text(detail.statusSteps.joinToString(" → ") { step ->
+                            if (step == detail.status) "[$step]" else step
+                        })
+                    }
+                    Text("${copy.payment}: ${detail.paymentMethod} (${detail.paymentStatus})")
+                    if (!detail.paymentReference.isNullOrBlank()) Text("${copy.reference}: ${detail.paymentReference}")
+                    if (!detail.createdAt.isNullOrBlank()) Text("${copy.placedOn}: ${detail.createdAt}")
+                    if (!detail.deliveryMethod.isNullOrBlank()) Text("${copy.delivery}: ${detail.deliveryMethod}")
+                    if (!detail.deliveryLocation.isNullOrBlank()) Text(detail.deliveryLocation.orEmpty())
+                    if (!detail.deliveryAddress.isNullOrBlank()) Text(detail.deliveryAddress.orEmpty(), fontWeight = FontWeight.Bold)
+                    Text("${copy.total} ${naira(detail.totalAmount)}", fontWeight = FontWeight.ExtraBold, color = Emerald)
+                    detail.items.forEach { line ->
+                        Text("${naira(line.priceAtOrder)} × ${line.quantity} = ${naira(line.lineTotal)}")
+                        Text(line.name.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
     }
@@ -870,4 +1305,64 @@ private fun rememberOnline(): Boolean {
         onDispose { runCatching { manager.unregisterNetworkCallback(callback) } }
     }
     return online
+}
+
+private data class ReceiptCopy(
+    val file: File? = null,
+    val name: String = "",
+    val mime: String = "image/jpeg",
+    val error: String? = null,
+)
+
+private fun copyReceipt(context: Context, uri: Uri, copy: Copy): ReceiptCopy {
+    val mime = context.contentResolver.getType(uri).orEmpty()
+    val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+            val size = if (sizeIndex >= 0) cursor.getLong(sizeIndex) else 0L
+            if (size > 5L * 1024L * 1024L) return ReceiptCopy(error = copy.receiptTooLarge)
+            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
+        } else {
+            ""
+        }
+    }.orEmpty().ifBlank { "receipt" }
+    val lower = name.lowercase()
+    val okType = mime == "image/jpeg" || mime == "image/png" || mime == "application/pdf" ||
+        lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png") || lower.endsWith(".pdf")
+    if (!okType) return ReceiptCopy(error = copy.invalidReceiptType)
+    val resolvedMime = when {
+        mime.isNotBlank() -> mime
+        lower.endsWith(".pdf") -> "application/pdf"
+        lower.endsWith(".png") -> "image/png"
+        else -> "image/jpeg"
+    }
+    val target = File(context.cacheDir, "bank-receipt-${System.currentTimeMillis()}-$name")
+    return try {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: return ReceiptCopy(error = copy.uploadReceiptError)
+        if (target.length() > 5L * 1024L * 1024L) {
+            target.delete()
+            ReceiptCopy(error = copy.receiptTooLarge)
+        } else {
+            ReceiptCopy(file = target, name = name, mime = resolvedMime)
+        }
+    } catch (_: Exception) {
+        ReceiptCopy(error = copy.uploadReceiptError)
+    }
+}
+
+private fun copyText(context: Context, value: String, toast: String) {
+    if (value.isBlank()) return
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("account", value))
+    Toast.makeText(context, toast, Toast.LENGTH_SHORT).show()
+}
+
+private fun openWhatsapp(context: Context, number: String) {
+    val digits = number.filter { it.isDigit() }
+    if (digits.isBlank()) return
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$digits"))
+    runCatching { context.startActivity(intent) }
 }

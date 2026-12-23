@@ -20,6 +20,8 @@ data class AuthResponse(
     val token: String? = null,
     val user: UserAccount? = null,
     val requiresEmailVerification: Boolean = false,
+    val email: String? = null,
+    val mailSent: Boolean? = null,
 )
 
 data class CategoryCard(
@@ -209,8 +211,11 @@ data class CartLine(
     val id: Long = 0,
     val itemId: Long = 0,
     val name: String? = null,
+    val slug: String? = null,
+    val category: String? = null,
     val image: String? = null,
     val price: Double = 0.0,
+    val originalPrice: Double? = null,
     val quantity: Int = 1,
     val max: Int? = null,
     val isPurchasable: Boolean = true,
@@ -243,18 +248,34 @@ data class PaymentSettings(
     val accountName: String? = null,
     val accountNumber: String? = null,
     val bankTransferInstructions: String? = null,
+    val whatsappNumber: String? = null,
+)
+
+data class PaymentOptionsResponse(
+    val success: Boolean = false,
+    val paymentSettings: PaymentSettings? = null,
+    val bankAccounts: List<BankAccount> = emptyList(),
 )
 
 data class CheckoutCart(
     val itemsCount: Int = 0,
+    val totalQuantity: Int = 0,
     val subtotal: Double = 0.0,
     val isBulkOrder: Boolean = false,
+)
+
+data class DeliverySettings(
+    val showFeeSelector: Boolean = true,
+    val contactMessage: String? = null,
+    val contactPhones: List<String> = emptyList(),
+    val contactWhatsapps: List<String> = emptyList(),
 )
 
 data class CheckoutResponse(
     val success: Boolean = false,
     val message: String? = null,
     val cart: CheckoutCart? = null,
+    val deliverySettings: DeliverySettings? = null,
     val deliveryLocations: List<DeliveryLocation> = emptyList(),
     val paymentSettings: PaymentSettings? = null,
     val bankAccounts: List<BankAccount> = emptyList(),

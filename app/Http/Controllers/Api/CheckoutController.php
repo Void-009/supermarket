@@ -86,6 +86,7 @@ class CheckoutController extends Controller
             'delivery_method' => 'required|in:pickup,delivery',
             'delivery_address' => 'required_if:delivery_method,delivery|nullable|string',
             'payment_method' => 'required|in:cash_on_delivery,bank_transfer',
+            'bank_receipt' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
             'notes' => 'nullable|string|max:1000',
             'save_account_details' => 'nullable|boolean',
         ];
@@ -154,6 +155,10 @@ class CheckoutController extends Controller
 
         $order = DB::transaction(function () use ($request, $validated, $cartItems, $subtotal, $deliveryFee, $deliveryLocationId, $isBulkOrder, $deliveryFeeStatus, $user, $guestToken) {
             $paymentReference = 'ORD-' . strtoupper(Str::random(10));
+            $receiptPath = null;
+            if ($request->hasFile('bank_receipt')) {
+                $receiptPath = $request->file('bank_receipt')->store('receipts', 'local');
+            }
             $paymentStatus = $validated['payment_method'] === 'bank_transfer' ? 'pending' : 'verified';
 
             $order = Order::create([
@@ -173,6 +178,7 @@ class CheckoutController extends Controller
                 'total_amount' => $subtotal + $deliveryFee,
                 'payment_status' => $paymentStatus,
                 'payment_reference' => $paymentReference,
+                'bank_receipt_path' => $receiptPath,
                 'notes' => $validated['notes'] ?? null,
             ]);
 
