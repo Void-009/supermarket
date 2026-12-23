@@ -62,6 +62,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     // ---- Auth ----
     Route::post('/auth/register', [AuthController::class, 'register'])->middleware('throttle:register');
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+    Route::post('/auth/admin-login', [AuthController::class, 'adminLogin'])->middleware('throttle:login');
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:3,1');
     Route::post('/auth/resend-verification', [AuthController::class, 'resendVerification'])->middleware('throttle:3,1');
 
@@ -135,6 +136,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::post('/categories/bulk', [\App\Http\Controllers\Api\Admin\CategoryController::class, 'bulk']);
 
             Route::get('/revenue', [\App\Http\Controllers\Api\Admin\RevenueController::class, 'index']);
+
+            Route::get('/customers', [\App\Http\Controllers\Api\Admin\CustomerController::class, 'index']);
+            Route::post('/customers/bulk', [\App\Http\Controllers\Api\Admin\CustomerController::class, 'bulk']);
+            Route::post('/customers/purge-unverified', [\App\Http\Controllers\Api\Admin\CustomerController::class, 'purgeUnverified']);
+            Route::post('/customers/{customer}/deactivate', [\App\Http\Controllers\Api\Admin\CustomerController::class, 'deactivate']);
+            Route::delete('/customers/{customer}', [\App\Http\Controllers\Api\Admin\CustomerController::class, 'destroy']);
 
             Route::get('/users', [\App\Http\Controllers\Api\Admin\UserController::class, 'index']);
             Route::post('/users', [\App\Http\Controllers\Api\Admin\UserController::class, 'store']);

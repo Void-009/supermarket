@@ -490,6 +490,8 @@ class OrderController extends Controller
                 'quantity' => (int) $item->quantity,
                 'price_at_order' => (float) $item->price_at_order,
                 'line_total' => round((float) $item->price_at_order * $item->quantity, 2),
+                'picked_at' => $item->picked_at?->toISOString(),
+                'is_picked' => $item->picked_at !== null,
             ])->values(),
             'payment' => $order->payment ? [
                 'gateway' => $order->payment->gateway,

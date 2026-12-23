@@ -45,6 +45,7 @@ class NewOrderReceived extends Notification
                 . " ({$paymentLabel}).",
             'data' => [
                 'url' => route('admin.orders.show', $this->order->id),
+                'order_id' => (string) $this->order->id,
             ],
             // Tagged per order so repeat alerts for one order collapse into a
             // single notification instead of stacking up in the tray.

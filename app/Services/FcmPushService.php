@@ -46,7 +46,7 @@ class FcmPushService
                 'tag' => $tag,
                 'title' => $title,
                 'body' => $body,
-                'order_id' => $this->orderIdFrom($tag, $url),
+                'order_id' => (string) (data_get($payload, 'data.order_id') ?: $this->orderIdFrom($tag, $url) ?: ''),
             ], fn ($value) => $value !== null && $value !== ''),
             'android' => [
                 'priority' => 'high',
@@ -54,6 +54,9 @@ class FcmPushService
                     'channel_id' => 'mdelight_orders',
                     'sound' => 'default',
                     'tag' => $tag,
+                    'notification_priority' => 'PRIORITY_HIGH',
+                    'visibility' => 'PUBLIC',
+                    'default_vibrate_timings' => true,
                 ],
             ],
         ];
@@ -184,7 +187,7 @@ class FcmPushService
             return $matches[1];
         }
 
-        if (preg_match('#/(?:my/)?orders/(\d+)#', $url, $matches) === 1) {
+        if (preg_match('#/(?:admin/|my/)?orders/(\d+)#', $url, $matches) === 1) {
             return $matches[1];
         }
 

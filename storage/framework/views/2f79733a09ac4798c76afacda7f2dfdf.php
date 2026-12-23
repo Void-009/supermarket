@@ -102,6 +102,9 @@
                 padding: 0.5rem;
             }
         }
+        html.native-app body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+        html.native-app .native-hide,
+        html.native-app .pwa-install-chip { display: none !important; }
         .checkout-span { grid-column: 1 / -1; }
         @media (max-width: 1023px) {
             .phone-drawer { width: 4.25rem !important; overflow: visible; }
@@ -141,6 +144,9 @@
         window.__isLoggedIn = <?php echo e(Auth::check() ? 'true' : 'false'); ?>;
         window.__APP_URL = '<?php echo e(url('/')); ?>';
         window.VAPID_PUBLIC_KEY = '<?php echo e(config('services.vapid.public_key')); ?>';
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+            document.documentElement.classList.add('native-app');
+        }
     </script>
 
     
@@ -234,10 +240,10 @@
         x-transition:leave="transition ease-in duration-200"
         x-transition:leave-start="opacity-100 translate-y-0"
         x-transition:leave-end="opacity-0 translate-y-4"
-        class="checkout-hide-phone fixed left-4 bottom-6 z-[55] w-max max-w-[calc(100vw-6.5rem)]"
+        class="checkout-hide-phone pwa-install-chip fixed left-4 bottom-6 z-[55] w-max max-w-[calc(100vw-6.5rem)]"
         style="z-index: 55; margin-bottom: env(safe-area-inset-bottom, 0px);">
         <div class="inline-flex items-center gap-2 bg-slate-900 text-white rounded-full shadow-lg pl-2 pr-1.5 py-1">
-            <img src="<?php echo e(asset('storage/logo/mdelight logo.jpg')); ?>" alt="" class="rounded-full object-cover shrink-0" style="width: 18px; height: 18px;">
+            <img src="<?php echo e(asset('storage/logo/mdelight logo.png')); ?>" alt="" class="rounded-full object-cover shrink-0" style="width: 18px; height: 18px;">
             <span class="text-xs font-medium whitespace-nowrap">Install app</span>
             <button type="button" @click="install()" x-show="!isIOS && !installing" class="text-xs font-semibold bg-emerald-500 hover:bg-emerald-600 rounded-full px-2.5 py-1">Install</button>
             <span x-show="installing" class="text-[11px] text-gray-300">Installing…</span>
@@ -281,7 +287,7 @@
 
                 
                 <a href="<?php echo e(route('home')); ?>" class="flex items-center gap-2 shrink-0">
-                    <img src="<?php echo e(asset('storage/logo/mdelight logo.jpg')); ?>" alt="M-DELIGHT" class="w-12 h-12 rounded-full object-cover border-2 border-emerald-400">
+                    <img src="<?php echo e(asset('storage/logo/mdelight logo.png')); ?>" alt="M-DELIGHT" class="w-12 h-12 rounded-full object-cover border-2 border-emerald-400">
                     <div class="leading-tight">
                         <span class="text-xl font-extrabold tracking-tight text-white block" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
                         <span class="text-[10px] text-emerald-400 font-medium tracking-widest uppercase">Singer Stores</span>
@@ -308,7 +314,7 @@
                                 @keydown.arrow-down.prevent="navigate(1)"
                                 @keydown.arrow-up.prevent="navigate(-1)"
                                 @keydown.escape="close()"
-                                @focus="if (results.length) open = true"
+                                @focus="if (results.length) { open = true; fitSearchNames(); }"
                                 :placeholder="mode === 'barcode' ? <?php echo json_encode(__('messages.search_placeholder_barcode'), 15, 512) ?> : (mode === 'id' ? <?php echo json_encode(__('messages.search_placeholder_id'), 15, 512) ?> : <?php echo json_encode(__('messages.search_placeholder'), 15, 512) ?>)"
                                 class="w-full pl-9 pr-9 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none"
                             >
@@ -371,7 +377,7 @@
                                 type="button"
                                 @click="selectItem(item)"
                                 @mouseenter="activeIndex = index"
-                                class="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors"
+                                class="w-full flex items-start gap-3 px-4 py-3 text-left transition-colors"
                                 :class="activeIndex === index ? 'bg-emerald-50' : 'hover:bg-gray-50'"
                             >
                                 <div class="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center">
@@ -383,23 +389,25 @@
                                     </template>
                                 </div>
                                 <div class="flex-1 min-w-0">
-                                    <p class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></p>
-                                    <p class="text-xs truncate">
+                                    <p class="text-sm font-medium text-gray-900 break-words leading-snug" x-text="item.display_name || item.name"></p>
+                                    <p class="text-xs break-words mt-1">
                                         <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
                                         <span class="text-gray-300"> · </span>
                                         <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
                                     </p>
                                 </div>
-                                <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
-                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
-                                </template>
-                                <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
-                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
-                                </template>
-                                <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
-                                    <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
-                                </template>
-                                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                                <div class="shrink-0 text-right">
+                                    <p class="text-sm font-semibold text-emerald-600 whitespace-nowrap" x-text="'₦' + Number(item.discount_price || item.selling_price || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></p>
+                                    <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
+                                        <span class="mt-1 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Low</span>
+                                    </template>
+                                    <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
+                                        <span class="mt-1 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">Out</span>
+                                    </template>
+                                    <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
+                                        <span class="mt-1 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">In Stock</span>
+                                    </template>
+                                </div>
                             </button>
                         </template>
                         <div class="px-4 py-2 border-t border-gray-100 flex items-center gap-2">
@@ -498,7 +506,7 @@
             
             <div class="lg:hidden flex items-center justify-between h-14">
                 <a href="<?php echo e(route('home')); ?>" class="flex items-center gap-2 shrink-0">
-                    <img src="<?php echo e(asset('storage/logo/mdelight logo.jpg')); ?>" alt="M-DELIGHT" class="w-9 h-9 rounded-full object-cover border-2 border-emerald-400">
+                    <img src="<?php echo e(asset('storage/logo/mdelight logo.png')); ?>" alt="M-DELIGHT" class="w-9 h-9 rounded-full object-cover border-2 border-emerald-400">
                     <span class="text-lg font-extrabold tracking-tight text-white" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
                 </a>
                 <div class="flex items-center gap-1">
@@ -540,7 +548,7 @@
                             @keydown.arrow-down.prevent="navigate(1)"
                             @keydown.arrow-up.prevent="navigate(-1)"
                             @keydown.escape="close()"
-                            @focus="if (results.length) open = true"
+                            @focus="if (results.length) { open = true; fitSearchNames(); }"
                             :placeholder="mode === 'barcode' ? <?php echo json_encode(__('messages.search_placeholder_barcode'), 15, 512) ?> : (mode === 'id' ? <?php echo json_encode(__('messages.search_placeholder_id'), 15, 512) ?> : <?php echo json_encode(__('messages.search_placeholder'), 15, 512) ?>)"
                             class="w-full pl-9 pr-9 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none"
                         >
@@ -603,35 +611,28 @@
                             type="button"
                             @click="selectItem(item)"
                             @mouseenter="activeIndex = index"
-                            class="w-full flex items-center gap-3 px-4 py-3 text-left transition-colors"
+                            class="w-full flex items-center gap-2 px-3 py-2 text-left transition-colors"
                             :class="activeIndex === index ? 'bg-emerald-50' : 'hover:bg-gray-50'"
                         >
-                            <div class="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center">
+                            <div class="w-8 h-8 rounded-lg overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center">
                                 <template x-if="item.image_url">
                                     <img :src="'/storage/' + item.image_url" :alt="item.name" class="w-full h-full object-cover">
                                 </template>
                                 <template x-if="!item.image_url">
-                                    <span class="text-lg">&#x1F6D2;</span>
+                                    <span class="text-sm">&#x1F6D2;</span>
                                 </template>
                             </div>
                             <div class="flex-1 min-w-0">
-                                <p class="text-sm font-medium text-gray-900 truncate" x-text="item.display_name || item.name"></p>
-                                <p class="text-xs truncate">
-                                    <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
-                                    <span class="text-gray-300"> · </span>
-                                    <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
-                                </p>
+                                <p class="text-xs font-medium text-gray-900 whitespace-nowrap leading-snug" data-search-name x-text="item.display_name || item.name"></p>
+                                <div class="flex items-center justify-between gap-2 mt-1">
+                                    <p class="text-xs min-w-0 truncate">
+                                        <span class="text-emerald-600" x-text="item.category || 'Uncategorized'"></span>
+                                        <span class="text-gray-300"> · </span>
+                                        <span class="font-medium" :class="Number(item.stock) > 0 ? 'text-gray-700' : 'text-red-600'" x-text="Number(item.stock || 0).toLocaleString() + ' in stock'"></span>
+                                    </p>
+                                    <p class="text-xs font-semibold text-emerald-600 whitespace-nowrap shrink-0" x-text="'₦' + Number(item.discount_price || item.selling_price || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})"></p>
+                                </div>
                             </div>
-                            <template x-if="item.stock_status === 'low_stock' && Number(item.stock || 0) > 0">
-                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 shrink-0">Low</span>
-                            </template>
-                            <template x-if="item.stock_status === 'out_of_stock' || Number(item.stock || 0) <= 0">
-                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 shrink-0">Out</span>
-                            </template>
-                            <template x-if="item.stock_status !== 'low_stock' && item.stock_status !== 'out_of_stock' && Number(item.stock || 0) > 0">
-                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">In Stock</span>
-                            </template>
-                            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-gray-300 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
                         </button>
                     </template>
                     <div class="px-4 py-2 border-t border-gray-100 flex items-center gap-2">
@@ -686,7 +687,7 @@
             <div class="phone-drawer absolute inset-y-0 left-0 w-80 bg-slate-900 shadow-2xl flex flex-col">
                 <div class="flex flex-col items-center gap-1 py-2 border-b border-white/10">
                     <a href="<?php echo e(route('home')); ?>" class="drawer-item flex items-center justify-center p-1">
-                        <img src="<?php echo e(asset('storage/logo/mdelight logo.jpg')); ?>" alt="" class="w-8 h-8 rounded-full object-cover border border-emerald-400">
+                        <img src="<?php echo e(asset('storage/logo/mdelight logo.png')); ?>" alt="" class="w-8 h-8 rounded-full object-cover border border-emerald-400">
                         <span class="drawer-label">M-DELIGHT</span>
                     </a>
                     <button type="button" @click="mobileOpen = false" class="drawer-item flex items-center justify-center p-2 text-gray-400 hover:text-white">
@@ -809,7 +810,7 @@
                 
                 <div>
                     <div class="flex items-center gap-2 mb-4">
-                        <img src="<?php echo e(asset('storage/logo/mdelight logo.jpg')); ?>" alt="M-DELIGHT" class="w-10 h-10 rounded-full object-cover border-2 border-emerald-400">
+                        <img src="<?php echo e(asset('storage/logo/mdelight logo.png')); ?>" alt="M-DELIGHT" class="w-10 h-10 rounded-full object-cover border-2 border-emerald-400">
                         <div class="leading-tight">
                             <span class="text-lg font-extrabold text-white block" style="font-family:'Poppins',sans-serif;">M-DELIGHT</span>
                             <span class="text-[10px] text-emerald-400 font-medium tracking-widest uppercase">Singer Stores</span>
@@ -819,7 +820,7 @@
                     <ul class="mt-5 space-y-2.5">
                         <li><a href="<?php echo e(route('about')); ?>" class="text-sm hover:text-emerald-400 transition-colors inline-flex items-center gap-2"><i data-lucide="chevron-right" class="w-3 h-3"></i> <?php echo e(__('messages.about_us')); ?></a></li>
                         <li><a href="<?php echo e(route('shop.index')); ?>" class="text-sm hover:text-emerald-400 transition-colors inline-flex items-center gap-2"><i data-lucide="chevron-right" class="w-3 h-3"></i> <?php echo e(__('messages.shop')); ?></a></li>
-                        <li>
+                        <li class="native-hide">
                             <button type="button" onclick="window.dispatchEvent(new CustomEvent('show-pwa-install'))" class="text-sm hover:text-emerald-400 transition-colors inline-flex items-center gap-2 cursor-pointer">
                                 <i data-lucide="download" class="w-3.5 h-3.5"></i> Install App
                             </button>
@@ -995,6 +996,7 @@
                             this.exactMatch = !!local.exact;
                             this.loading = false;
                             this.open = true;
+                            this.fitSearchNames();
                             return;
                         }
                     }
@@ -1010,6 +1012,7 @@
                         this.exactMatch = hit.exactMatch;
                         this.loading = false;
                         this.open = true;
+                        this.fitSearchNames();
                         return;
                     }
 
@@ -1037,6 +1040,7 @@
                         this.loading = false;
                         if (cache.size >= CACHE_MAX) cache.clear();
                         cache.set(key, { items: this.results, exactMatch: this.exactMatch, total: this.total });
+                        this.fitSearchNames();
                     }.bind(this))
                     .catch(function(err) {
                         if (err.name !== 'AbortError') this.loading = false;
@@ -1054,6 +1058,26 @@
 
                 get hasMore() {
                     return this.results.length > RENDER_MAX;
+                },
+
+                fitSearchNames() {
+                    this.$nextTick(() => {
+                        var dd = this.$refs.resultsDropdown;
+                        if (!dd) return;
+                        dd.querySelectorAll('[data-search-name]').forEach(function (el) {
+                            el.style.whiteSpace = 'nowrap';
+                            el.style.fontSize = '12px';
+                            var size = 12;
+                            while (el.scrollWidth > el.clientWidth + 1 && size > 8.5) {
+                                size -= 0.5;
+                                el.style.fontSize = size + 'px';
+                            }
+                            if (el.scrollWidth > el.clientWidth + 1) {
+                                el.style.whiteSpace = 'normal';
+                                el.style.fontSize = '11px';
+                            }
+                        });
+                    });
                 },
 
                 get resultCountLabel() {
@@ -1533,6 +1557,11 @@
 
                 init() {
                     var self = this;
+                    if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+                        this.dismissed = true;
+                        this.show = false;
+                        return;
+                    }
                     this.isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
                     var onScroll = function () { self.scrolled = window.scrollY > 300; };
                     window.addEventListener('scroll', onScroll, { passive: true });

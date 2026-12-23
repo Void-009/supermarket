@@ -44,6 +44,7 @@ class CustomerUpdatedOrder extends Notification
                 . '₦' . number_format((float) $this->order->total_amount, 2) . ".{$detail}",
             'data' => [
                 'url' => route('admin.orders.show', $this->order->id),
+                'order_id' => (string) $this->order->id,
             ],
             'tag' => "order-updated-{$this->order->id}",
             'renotify' => true,

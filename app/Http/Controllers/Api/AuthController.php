@@ -113,6 +113,59 @@ class AuthController extends Controller
         ]);
     }
 
+    /**
+     * Native admin/agent login. Website admin login stays on the Turnstile-
+     * protected session form; this path only issues a Sanctum token to staff.
+     */
+    public function adminLogin(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'password' => 'required|string',
+        ]);
+
+        $user = User::where('email', Str::lower($validated['email']))->first();
+
+        if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The provided credentials do not match our records.',
+            ], 401);
+        }
+
+        if (! $user->isAdminOrAgent()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This app is for staff accounts only.',
+            ], 403);
+        }
+
+        if (! $user->is_active) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your account has been deactivated. Please contact support.',
+            ], 403);
+        }
+
+        if ($user instanceof \Illuminate\Contracts\Auth\MustVerifyEmail && ! $user->hasVerifiedEmail()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please verify your email address before continuing.',
+                'requires_email_verification' => true,
+                'email' => $user->email,
+            ], 403);
+        }
+
+        $token = $user->createToken('admin-mobile')->plainTextToken;
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Login successful.',
+            'user' => $this->userPayload($user),
+            'token' => $token,
+        ]);
+    }
+
     public function me(Request $request): JsonResponse
     {
         return response()->json([
