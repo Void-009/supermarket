@@ -1078,4 +1078,88 @@ class VariationAliasTest extends TestCase
         $this->assertSame('23000.00', $revived->cost_price);
         $this->assertSame('23500.00', $revived->selling_price);
     }
+
+    public function test_reconcile_keeps_a_restored_variation_when_the_export_lists_the_replacement_id(): void
+    {
+        $catalog = $this->seedTillCatalog();
+        $this->makeItem(['pos_item_id' => '1206', 'name' => 'Oba Spaghetti 500g', 'last_synced_at' => now()->subHour()]);
+        $carton = $this->makeItem([
+            'pos_item_id' => '1206@6718',
+            'parent_item_number' => '1206',
+            'name' => 'Oba Spaghetti 500g (Carton)',
+            'cost_price' => 14400,
+            'selling_price' => 14500,
+            'last_synced_at' => now()->subHour(),
+        ]);
+        PosItemAlias::create([
+            'pos_item_id' => '1206@7019',
+            'item_id' => $carton->id,
+            'reason' => 'restored',
+        ]);
+
+        $result = $this->service->reconcileCatalog(
+            array_merge($catalog, ['1206', '1206@7019']),
+            [],
+            now()
+        );
+
+        $this->assertTrue($result['applied']);
+        $this->assertSame(0, $result['tombstoned']);
+        $this->assertNull($carton->fresh()->pos_missing_since);
+        $this->assertTrue((bool) $carton->fresh()->is_visible_online);
+    }
+
+    public function test_reconcile_hides_a_restored_variation_when_neither_id_is_listed(): void
+    {
+        $catalog = $this->seedTillCatalog();
+        $this->makeItem(['pos_item_id' => '1206', 'name' => 'Oba Spaghetti 500g', 'last_synced_at' => now()->subHour()]);
+        $carton = $this->makeItem([
+            'pos_item_id' => '1206@6718',
+            'parent_item_number' => '1206',
+            'name' => 'Oba Spaghetti 500g (Carton)',
+            'last_synced_at' => now()->subHour(),
+        ]);
+        PosItemAlias::create([
+            'pos_item_id' => '1206@7019',
+            'item_id' => $carton->id,
+            'reason' => 'restored',
+        ]);
+
+        $result = $this->service->reconcileCatalog(
+            array_merge($catalog, ['1206']),
+            [],
+            now()
+        );
+
+        $this->assertSame(1, $result['tombstoned']);
+        $this->assertNotNull($carton->fresh()->pos_missing_since);
+        $this->assertFalse((bool) $carton->fresh()->is_visible_online);
+    }
+
+    public function test_reconcile_hides_a_restored_variation_when_the_replacement_id_is_inactive(): void
+    {
+        $catalog = $this->seedTillCatalog();
+        $this->makeItem(['pos_item_id' => '1206', 'name' => 'Oba Spaghetti 500g', 'last_synced_at' => now()->subHour()]);
+        $carton = $this->makeItem([
+            'pos_item_id' => '1206@6718',
+            'parent_item_number' => '1206',
+            'name' => 'Oba Spaghetti 500g (Carton)',
+            'last_synced_at' => now()->subHour(),
+        ]);
+        PosItemAlias::create([
+            'pos_item_id' => '1206@7019',
+            'item_id' => $carton->id,
+            'reason' => 'restored',
+        ]);
+
+        $result = $this->service->reconcileCatalog(
+            array_merge($catalog, ['1206', '1206@7019']),
+            ['1206@7019'],
+            now()
+        );
+
+        $this->assertSame(1, $result['inactive_hidden']);
+        $this->assertNotNull($carton->fresh()->pos_missing_since);
+        $this->assertFalse((bool) $carton->fresh()->is_visible_online);
+    }
 }

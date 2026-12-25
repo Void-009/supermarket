@@ -504,6 +504,72 @@ class PosSyncService
     }
 
     /**
+     * Replacement till ids recorded when a restocked variation was matched
+     * back to the row it already had.
+     *
+     * @param  \Illuminate\Support\Collection<int, Item>  $candidates
+     * @return array<int, list<string>>
+     */
+    private function aliasIdsByItemId($candidates): array
+    {
+        if ($candidates->isEmpty()) {
+            return [];
+        }
+
+        $map = [];
+        PosItemAlias::query()
+            ->whereIn('item_id', $candidates->pluck('id'))
+            ->get(['item_id', 'pos_item_id'])
+            ->each(function (PosItemAlias $alias) use (&$map): void {
+                $map[(int) $alias->item_id][] = (string) $alias->pos_item_id;
+            });
+
+        return $map;
+    }
+
+    /**
+     * The till still has this row when the export lists the stored id or
+     * any replacement id aliased to it.
+     *
+     * @param  array<string, true>  $seenLookup
+     * @param  array<int, list<string>>  $aliasIdsByItemId
+     */
+    private function tillListsItem(Item $item, array $seenLookup, array $aliasIdsByItemId): bool
+    {
+        if (isset($seenLookup[(string) $item->pos_item_id])) {
+            return true;
+        }
+
+        foreach ($aliasIdsByItemId[(int) $item->id] ?? [] as $aliasId) {
+            if (isset($seenLookup[$aliasId])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Inactive on the till when the listed id, stored or aliased, is flagged.
+     *
+     * @param  array<string, true>  $seenLookup
+     * @param  array<string, true>  $inactiveLookup
+     * @param  array<int, list<string>>  $aliasIdsByItemId
+     */
+    private function tillMarksItemInactive(Item $item, array $seenLookup, array $inactiveLookup, array $aliasIdsByItemId): bool
+    {
+        $ids = array_merge([(string) $item->pos_item_id], $aliasIdsByItemId[(int) $item->id] ?? []);
+
+        foreach ($ids as $id) {
+            if (isset($seenLookup[$id]) && isset($inactiveLookup[$id])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Skip when the incoming payload is not newer than what is already stored.
      */
     private function isFresh(Item $item, array $payload): bool
@@ -596,7 +662,10 @@ class PosSyncService
      *    the till itself created it, i.e. it carries a sync timestamp.
      *    Products typed in by hand on this website belong to the website and
      *    are never hidden by the sync;
-     *  - anything the export still lists is never treated as missing;
+     *  - anything the export still lists is never treated as missing.
+     *    A restocked variation keeps the id already stored on its row, and
+     *    the till's replacement id is saved as an alias. The row stays
+     *    listed while either the stored id or an alias is in the export;
      *  - rows already hidden are left exactly as they are.
      *
      * Nothing is ever deleted: hidden rows keep their images, favourites and
@@ -687,17 +756,23 @@ class PosSyncService
             $parentsImpliedByVariations[explode('@', (string) $seenId, 2)[0]] = true;
         }
 
+        $aliasIdsByItemId = $this->aliasIdsByItemId($candidates);
+
         $absentProducts = $candidates->filter(fn (Item $i) => $i->parent_item_number === null
             && $i->owned_by_pos
-            && ! isset($seenLookup[$i->pos_item_id])
+            && ! $this->tillListsItem($i, $seenLookup, $aliasIdsByItemId)
             && ! isset($parentsImpliedByVariations[$i->pos_item_id]));
 
         $absentVariations = $candidates->filter(fn (Item $i) => $i->parent_item_number !== null
-            && ! isset($seenLookup[$i->pos_item_id])
+            && ! $this->tillListsItem($i, $seenLookup, $aliasIdsByItemId)
             && isset($seenLookup[$i->parent_item_number]));
 
-        $inactive = $candidates->filter(fn (Item $i) => isset($seenLookup[$i->pos_item_id])
-            && isset($inactiveLookup[$i->pos_item_id]));
+        $inactive = $candidates->filter(fn (Item $i) => $this->tillMarksItemInactive(
+            $i,
+            $seenLookup,
+            $inactiveLookup,
+            $aliasIdsByItemId
+        ));
 
         // Children of a product the till dropped ride along with it, so a
         // whole family disappears together instead of leaving orphans.
