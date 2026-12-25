@@ -407,6 +407,35 @@ class Item extends Model
             ->values();
     }
 
+    /**
+     * Label to show in variation pickers. If a variation has the same name as
+     * its parent, append a pack/variant hint so the options are distinguishable.
+     */
+    public function variationPickerName(?self $parent = null): string
+    {
+        $name = $this->display_name;
+        if (! $this->isVariation()) {
+            return $name;
+        }
+
+        $parent = $parent ?: ($this->relationLoaded('parentItem') ? $this->parentItem : null);
+        if (! $parent) {
+            return $name;
+        }
+
+        $same = static::normalizedNameKey($name) === static::normalizedNameKey($parent->display_name);
+        if (! $same) {
+            return $name;
+        }
+
+        $units = $this->packSize();
+        if ($units > 1) {
+            return $name.' (Pack of '.$units.')';
+        }
+
+        return $name.' (Variant)';
+    }
+
     public function posAliases(): HasMany
     {
         return $this->hasMany(PosItemAlias::class);

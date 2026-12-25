@@ -29,6 +29,10 @@ class CatalogSnapshotController extends Controller
     {
         $stamp = $this->stamp();
 
+        if ($request->filled('since')) {
+            return $this->delta($request, $stamp);
+        }
+
         if (! $request->filled('page')) {
             return response()->json($stamp)->header('Cache-Control', 'no-store');
         }
@@ -43,7 +47,7 @@ class CatalogSnapshotController extends Controller
     }
 
     /**
-     * @return array{revision: string, count: int, pages: int, chunk: int}
+     * @return array{revision: string, count: int, pages: int, chunk: int, latest_update: string|null, barcode_max: int}
      */
     private function stamp(): array
     {
@@ -53,16 +57,104 @@ class CatalogSnapshotController extends Controller
             ->first();
 
         $count = (int) ($stats->aggregate_count ?? 0);
-        $barcodeStamp = (int) DB::table('item_barcodes')->max('id');
+        $latestUpdate = $stats->latest_update ? (string) $stats->latest_update : null;
+        $barcodeMax = (int) DB::table('item_barcodes')->max('id');
         $pack = Item::packStockEnabled() ? '1' : '0';
-        $revision = substr(sha1($count.'|'.$stats->latest_update.'|'.$pack.'|'.$barcodeStamp.'|img2'), 0, 20);
+        $revision = substr(sha1($count.'|'.$latestUpdate.'|'.$pack.'|'.$barcodeMax.'|img2'), 0, 20);
 
         return [
             'revision' => $revision,
             'count' => $count,
             'pages' => max(1, (int) ceil($count / self::CHUNK)),
             'chunk' => self::CHUNK,
+            'latest_update' => $latestUpdate,
+            'barcode_max' => $barcodeMax,
         ];
+    }
+
+    /**
+     * Return only rows changed since a previous sync point so the client can
+     * patch its local cache without re-downloading the full catalogue.
+     */
+    private function delta(Request $request, array $stamp): JsonResponse
+    {
+        $since = trim((string) $request->input('since', ''));
+        $sinceBarcode = max(0, (int) $request->input('since_barcode', 0));
+
+        if ($since === '') {
+            return response()->json($stamp + [
+                'mode' => 'delta',
+                'items' => [],
+                'removed' => [],
+                'full' => true,
+            ])->header('Cache-Control', 'no-store');
+        }
+
+        try {
+            $sinceAt = Carbon::parse($since);
+        } catch (\Throwable $e) {
+            return response()->json($stamp + [
+                'mode' => 'delta',
+                'items' => [],
+                'removed' => [],
+                'full' => true,
+            ])->header('Cache-Control', 'no-store');
+        }
+
+        $changedQuery = Item::query()
+            ->visible()
+            ->where(function ($query) use ($sinceAt, $sinceBarcode) {
+                $query->where('items.updated_at', '>=', $sinceAt);
+                if ($sinceBarcode > 0) {
+                    $query->orWhereExists(function ($barcodeQuery) use ($sinceBarcode) {
+                        $barcodeQuery->from('item_barcodes')
+                            ->whereColumn('item_barcodes.item_id', 'items.id')
+                            ->where('item_barcodes.id', '>', $sinceBarcode);
+                    });
+                }
+            });
+
+        $changedCount = (clone $changedQuery)->count();
+        $maxDelta = self::CHUNK * 2;
+
+        if ($changedCount > $maxDelta) {
+            return response()->json($stamp + [
+                'mode' => 'delta',
+                'items' => [],
+                'removed' => [],
+                'full' => true,
+                'changed_count' => $changedCount,
+            ])->header('Cache-Control', 'no-store');
+        }
+
+        $items = $this->rowQuery()
+            ->where(function ($query) use ($sinceAt, $sinceBarcode) {
+                $query->where('items.updated_at', '>=', $sinceAt);
+                if ($sinceBarcode > 0) {
+                    $query->orWhereExists(function ($barcodeQuery) use ($sinceBarcode) {
+                        $barcodeQuery->from('item_barcodes')
+                            ->whereColumn('item_barcodes.item_id', 'items.id')
+                            ->where('item_barcodes.id', '>', $sinceBarcode);
+                    });
+                }
+            })
+            ->orderBy('items.id')
+            ->get();
+
+        $removed = Item::query()
+            ->where('updated_at', '>=', $sinceAt)
+            ->whereNotIn('id', Item::query()->visible()->select('id'))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+
+        return response()->json($stamp + [
+            'mode' => 'delta',
+            'items' => $this->formatRows($items),
+            'removed' => $removed,
+            'full' => false,
+        ])->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -70,9 +162,17 @@ class CatalogSnapshotController extends Controller
      */
     private function rows(int $page): array
     {
-        $packStock = Item::packStockEnabled();
+        $items = $this->rowQuery()
+            ->orderBy('items.id')
+            ->forPage($page, self::CHUNK)
+            ->get();
 
-        $items = Item::query()
+        return $this->formatRows($items);
+    }
+
+    private function rowQuery()
+    {
+        return Item::query()
             ->visible()
             ->leftJoin('categories', 'categories.id', '=', 'items.category_id')
             ->select([
@@ -108,10 +208,16 @@ class CatalogSnapshotController extends Controller
                     ->orderBy('parents.id')
                     ->limit(1)
                     ->select('parents.image_url');
-            }, 'parent_image_url')
-            ->orderBy('items.id')
-            ->forPage($page, self::CHUNK)
-            ->get();
+            }, 'parent_image_url');
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, object>  $items
+     * @return list<array{0: int, 1: string, 2: string, 3: string, 4: string, 5: float, 6: float|null, 7: int, 8: string, 9: string, 10: string, 11: string, 12: string}>
+     */
+    private function formatRows($items): array
+    {
+        $packStock = Item::packStockEnabled();
 
         $barcodes = DB::table('item_barcodes')
             ->whereIn('item_id', $items->pluck('id'))

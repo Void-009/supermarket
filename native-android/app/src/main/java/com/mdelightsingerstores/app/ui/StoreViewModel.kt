@@ -19,8 +19,11 @@ import com.mdelightsingerstores.app.data.Session
 import com.mdelightsingerstores.app.data.StoreRepository
 import com.mdelightsingerstores.app.data.UserAccount
 import com.google.firebase.messaging.FirebaseMessaging
+import com.mdelightsingerstores.app.data.availableQty
+import com.mdelightsingerstores.app.data.price
 import com.mdelightsingerstores.app.data.storeErrorMessage
 import com.mdelightsingerstores.app.update.AppUpdate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     val session: StateFlow<Session> = repo.session.stateIn(viewModelScope, SharingStarted.Eagerly, Session())
@@ -38,6 +42,13 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     private val _items = MutableStateFlow<List<ItemCard>>(emptyList())
     val items: StateFlow<List<ItemCard>> = _items
 
+    private val _itemsPage = MutableStateFlow(1)
+    private val _itemsLastPage = MutableStateFlow(1)
+    private val _itemsLoadingMore = MutableStateFlow(false)
+    private val _itemsHasMore = MutableStateFlow(true)
+    val itemsLoadingMore: StateFlow<Boolean> = _itemsLoadingMore
+    val itemsHasMore: StateFlow<Boolean> = _itemsHasMore
+
     private val _item = MutableStateFlow<ItemDetail?>(null)
     val item: StateFlow<ItemDetail?> = _item
 
@@ -47,11 +58,20 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     private val _scanItem = MutableStateFlow<SearchItem?>(null)
     val scanItem: StateFlow<SearchItem?> = _scanItem
 
+    private val _scanDetail = MutableStateFlow<ItemDetail?>(null)
+    val scanDetail: StateFlow<ItemDetail?> = _scanDetail
+
+    private val _scanDetailReady = MutableStateFlow(false)
+    val scanDetailReady: StateFlow<Boolean> = _scanDetailReady
+
     private val _scanMiss = MutableStateFlow(false)
     val scanMiss: StateFlow<Boolean> = _scanMiss
 
     private val _scanCode = MutableStateFlow<String?>(null)
     val scanCode: StateFlow<String?> = _scanCode
+
+    private val _scanQuantity = MutableStateFlow(1)
+    val scanQuantity: StateFlow<Int> = _scanQuantity
 
     private val _cart = MutableStateFlow<CartResponse?>(null)
     val cart: StateFlow<CartResponse?> = _cart
@@ -124,8 +144,13 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
     private var downloadJob: Job? = null
     private var orderPollJob: Job? = null
     private var chatPollJob: Job? = null
+    private var catalogJob: Job? = null
+    private var itemsJob: Job? = null
+    private var searchRefreshJob: Job? = null
+    private var scanRefreshJob: Job? = null
     private var downloadedApk: java.io.File? = null
     private var installerOpened = false
+    private var dismissedVersionCode = 0
 
     fun clearMessage() {
         _message.value = null
@@ -150,9 +175,13 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
             repeat(5) { attempt ->
                 val remote = repo.androidVersion()
                 if (remote != null && remote.versionCode > 0 && !remote.apkUrl.isNullOrBlank()) {
-                    if (AppUpdate.needsUpdate(AppUpdate.installedVersionCode(context), remote)) {
-                        _update.value = remote
-                        startBackgroundDownload(context, remote.apkUrl.orEmpty())
+                    val installed = AppUpdate.installedVersionCode(context)
+                    if (AppUpdate.needsUpdate(installed, remote)) {
+                        val forced = AppUpdate.isForced(installed, remote)
+                        if (forced || remote.versionCode != dismissedVersionCode) {
+                            _update.value = remote
+                            if (forced) startBackgroundDownload(context, remote.apkUrl.orEmpty())
+                        }
                     }
                     return@launch
                 }
@@ -222,22 +251,88 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         context.startActivity(AppUpdate.installIntent(context, apk))
     }
 
-    fun loadHome(fromPull: Boolean = false) = launch(copy.loadStoreFailed, fromPull) {
-        val online = repo.isOnline()
-        _home.value = repo.home()
-        _fromCache.value = !online
-        if (online) {
-            try {
-                repo.refreshCatalog()
-            } catch (_: Exception) {
+    fun dismissUpdate() {
+        dismissedVersionCode = _update.value?.versionCode ?: dismissedVersionCode
+        _update.value = null
+    }
+
+    fun syncCatalogIfNeeded(force: Boolean = false) {
+        if (!repo.isOnline()) return
+        if (catalogJob?.isActive == true) return
+        catalogJob = viewModelScope.launch {
+            val changed = withContext(Dispatchers.IO) {
+                runCatching { repo.refreshCatalog(force = force) }.getOrDefault(false)
+            }
+            if (changed || repo.hasCatalog()) {
+                _home.value = _home.value?.let { repo.withCatalogVariations(it) }
+                if (_items.value.isNotEmpty()) {
+                    _items.value = _items.value.map { repo.withPicker(it) }
+                }
             }
         }
     }
 
-    fun loadItems(category: String?, query: String?, fromPull: Boolean = false) = launch(copy.loadProductsFailed, fromPull) {
+    fun loadHome(fromPull: Boolean = false) = launch(copy.loadStoreFailed, fromPull) {
         val online = repo.isOnline()
-        _items.value = repo.items(category, query?.ifBlank { null }, 1).items
+        _home.value = repo.home()
         _fromCache.value = !online
+        if (online) syncCatalogIfNeeded(force = fromPull)
+    }
+
+    fun loadItems(category: String?, query: String?, fromPull: Boolean = false) {
+        itemsJob?.cancel()
+        val cleanQuery = query?.ifBlank { null }
+        _items.value = emptyList()
+        _itemsPage.value = 1
+        _itemsLastPage.value = 1
+        _itemsHasMore.value = true
+        _itemsLoadingMore.value = false
+        // Show the local slice immediately while the network page loads.
+        val offlineSlice = repo.itemsFromCatalog(category, cleanQuery, 1)
+        if (offlineSlice.isNotEmpty()) {
+            _items.value = offlineSlice
+            val total = repo.catalogItemCount(category, cleanQuery)
+            _itemsLastPage.value = maxOf(1, (total + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE)
+            _itemsHasMore.value = 1 < _itemsLastPage.value
+        }
+        loadMoreItems(category, cleanQuery, firstPage = true, fromPull = fromPull)
+    }
+
+    fun loadMoreItems(category: String?, query: String?, firstPage: Boolean = false, fromPull: Boolean = false) {
+        if (!firstPage && (_itemsLoadingMore.value || !_itemsHasMore.value)) return
+        val page = if (firstPage) 1 else _itemsPage.value + 1
+        itemsJob?.cancel()
+        if (fromPull) _refreshing.value = true else if (firstPage) _busy.value = true
+        itemsJob = viewModelScope.launch {
+            _itemsLoadingMore.value = true
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    repo.items(category, query?.ifBlank { null }, page, ITEMS_PER_PAGE)
+                }
+                val isBase = firstPage || page == 1
+                _items.value = if (isBase) result.items else _items.value + result.items
+                _itemsPage.value = page
+                val lastPage = result.pagination?.lastPage ?: page
+                _itemsLastPage.value = maxOf(lastPage, page)
+                _itemsHasMore.value = result.items.isNotEmpty() && page < _itemsLastPage.value
+                _fromCache.value = !repo.isOnline()
+            } catch (error: Exception) {
+                if (!repo.isOnline()) {
+                    val total = repo.catalogItemCount(category, query?.ifBlank { null })
+                    _itemsLastPage.value = maxOf(1, (total + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE)
+                    _itemsHasMore.value = page < _itemsLastPage.value
+                    _fromCache.value = true
+                } else if (_items.value.isEmpty()) {
+                    _message.value = storeErrorMessage(error, copy, true, copy.loadProductsFailed)
+                } else {
+                    _itemsHasMore.value = false
+                }
+            } finally {
+                _itemsLoadingMore.value = false
+                _refreshing.value = false
+                _busy.value = false
+            }
+        }
     }
 
     fun loadItem(id: Long) = launch(copy.loadProductFailed) {
@@ -246,42 +341,113 @@ class StoreViewModel(private val repo: StoreRepository) : ViewModel() {
         _fromCache.value = !repo.isOnline()
     }
 
-    fun search(query: String, by: String? = null) = launch(copy.searchFailed) {
-        _search.value = repo.search(query, by).items
-    }
-
-    fun suggest(query: String) {
-        viewModelScope.launch {
-            val cached = repo.cachedSearch(query)
+    fun search(query: String, by: String? = null) {
+        val cached = if (by.isNullOrBlank()) repo.cachedSearch(query) else repo.cachedScan(query)?.first?.let { listOf(it) }.orEmpty()
+        if (cached.isNotEmpty()) {
+            _search.value = cached
+        }
+        searchRefreshJob?.cancel()
+        if (!repo.isOnline() || repo.hasCatalog()) {
             if (cached.isNotEmpty()) {
-                _search.value = cached
+                searchRefreshJob = viewModelScope.launch {
+                    val fresh = repo.refreshSearch(query, by)
+                    if (fresh.isNotEmpty()) _search.value = fresh
+                }
+                return
             }
+        }
+        searchRefreshJob = viewModelScope.launch {
             try {
-                _search.value = repo.search(query, suggestionMode(query)).items
-            } catch (_: Exception) {
+                _search.value = repo.search(query, by).items
+            } catch (error: Exception) {
                 if (_search.value.isEmpty()) {
-                    _search.value = cached
+                    _message.value = storeErrorMessage(error, copy, repo.isOnline(), copy.searchFailed)
                 }
             }
         }
     }
 
+    /** Purely local suggestions: instant on every keystroke, zero network traffic. */
+    fun suggest(query: String) {
+        _search.value = repo.cachedSearch(query)
+    }
+
     fun clearSearch() {
+        searchRefreshJob?.cancel()
         _search.value = emptyList()
     }
 
-    fun scanBarcode(code: String) = launch(copy.searchFailed) {
-        _scanCode.value = code
-        val match = repo.search(code, "barcode").items.firstOrNull()
-        _scanItem.value = match
-        _scanMiss.value = match == null
-        if (match == null) _message.value = copy.noScanMatch
+    fun scanBarcode(code: String) {
+        val trimmed = code.trim()
+        _scanCode.value = trimmed
+        val local = repo.cachedScan(trimmed)
+        _scanItem.value = local?.first
+        _scanDetail.value = null
+        _scanDetailReady.value = false
+        _scanQuantity.value = local?.second ?: 1
+        _scanMiss.value = local == null
+        if (local == null && !repo.isOnline()) _message.value = copy.noScanMatch
+        scanRefreshJob?.cancel()
+        // Load full detail (variations/pricing) for the resolved item.
+        if (local?.first != null) {
+            val options = repo.pickerVariations(local.first.id)
+            if (options.size > 1) {
+                _scanDetail.value = ItemDetail(
+                    id = local.first.id,
+                    name = local.first.name,
+                    displayName = local.first.displayName,
+                    imageUrl = local.first.imageUrl,
+                    sellingPrice = local.first.sellingPrice,
+                    effectivePrice = local.first.price(),
+                    stockStatus = local.first.stockStatus,
+                    quantity = local.first.availableQty(),
+                    effectiveQuantity = local.first.availableQty(),
+                    variations = options,
+                )
+                _scanDetailReady.value = true
+            }
+            loadScanDetail(local.first.id, trimmed)
+        } else {
+            _scanDetailReady.value = true
+        }
+        if (!repo.isOnline()) return
+        scanRefreshJob = viewModelScope.launch {
+            val fresh = withContext(Dispatchers.IO) {
+                if (local != null) repo.refreshCatalogItem(trimmed) else repo.search(trimmed, "barcode").items.firstOrNull()
+            }
+            // Only update if the user is still looking at the same scanned code.
+            if (_scanCode.value == trimmed) {
+                if (fresh != null) {
+                    _scanItem.value = fresh
+                    _scanMiss.value = false
+                    loadScanDetail(fresh.id, trimmed)
+                } else if (local == null) {
+                    _scanMiss.value = true
+                    _scanDetailReady.value = true
+                    _message.value = copy.noScanMatch
+                }
+            }
+        }
+    }
+
+    private fun loadScanDetail(itemId: Long, forCode: String) {
+        viewModelScope.launch {
+            val detail = withContext(Dispatchers.IO) { runCatching { repo.item(itemId).item }.getOrNull() }
+            if (_scanCode.value == forCode) {
+                _scanDetail.value = detail
+                _scanDetailReady.value = true
+            }
+        }
     }
 
     fun clearScan() {
+        scanRefreshJob?.cancel()
         _scanItem.value = null
+        _scanDetail.value = null
+        _scanDetailReady.value = false
         _scanMiss.value = false
         _scanCode.value = null
+        _scanQuantity.value = 1
     }
 
     fun login(email: String, password: String, onDone: () -> Unit) = launch(copy.signInFailed) {
@@ -690,3 +856,5 @@ fun shouldSuggest(query: String): Boolean {
     if (trimmed.matches(Regex("^\\d{3,}$"))) return true
     return false
 }
+
+private const val ITEMS_PER_PAGE = 24

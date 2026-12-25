@@ -23,13 +23,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,9 +69,16 @@ fun HeroCollectionDeck(
 
     LaunchedEffect(current.id, paused) {
         if (paused) return@LaunchedEffect
+        // ~20fps is visually smooth for a slow carousel and leaves plenty of
+        // frame budget on low-memory devices with several composited cards.
+        var lastNanos = 0L
         while (true) {
-            withFrameNanos { }
-            angle += 0.01f
+            val now = withFrameNanos { it }
+            if (lastNanos == 0L) lastNanos = now
+            if (now - lastNanos >= 50_000_000L) {
+                angle += 0.03f
+                lastNanos = now
+            }
         }
     }
     LaunchedEffect(collections.size, active, current.durationSeconds) {

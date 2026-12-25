@@ -16,6 +16,7 @@
     var byId = new Map();
     var byPos = new Map();
     var byBarcode = new Map();
+    var rawById = new Map();
     var complete = false;
     var syncing = false;
     var flushing = null;
@@ -72,30 +73,95 @@
         }).catch(function () {});
     }
 
-    function adopt(rows) {
+    function clearPages() {
+        return idb('pages', 'readwrite', function (store) { store.clear(); }).catch(function () {});
+    }
+
+    function persistAll(revision, head) {
+        var all = [];
+        rawById.forEach(function (row) { all.push(row); });
+        all.sort(function (a, b) { return (a[0] || 0) - (b[0] || 0); });
+        var chunk = (head && head.chunk) || 2000;
+        var pages = Math.max(1, Math.ceil(all.length / chunk));
+        var writes = [];
+        for (var p = 1; p <= pages; p++) {
+            writes.push(writePage(revision, p, all.slice((p - 1) * chunk, p * chunk)));
+        }
+        return Promise.all(writes).then(function () {
+            return writeMeta({
+                revision: revision,
+                pages: pages,
+                count: all.length,
+                latest_update: head ? (head.latest_update || null) : null,
+                barcode_max: head ? (head.barcode_max || 0) : 0,
+                complete: true,
+                savedAt: Date.now()
+            });
+        });
+    }
+
+    function toItem(row) {
+        var barcodes = row[11] ? String(row[11]).split('|').filter(Boolean) : [];
+        return {
+            id: row[0],
+            name: row[1] || '',
+            display: row[2] || '',
+            slug: row[3] || '',
+            pos: String(row[4] || ''),
+            price: Number(row[5] || 0),
+            discount: row[6] === null || row[6] === '' ? null : Number(row[6]),
+            stock: Number(row[7] || 0),
+            category: row[8] || '',
+            categorySlug: row[9] || '',
+            image: row[10] || '',
+            barcodes: barcodes,
+            status: row[12] || (Number(row[7] || 0) > 0 ? 'in_stock' : 'out_of_stock'),
+            haystack: (row[1] + ' ' + (row[2] || '') + ' ' + (row[4] || '') + ' ' + (row[8] || '') + ' ' + (row[11] || '')).toLowerCase()
+        };
+    }
+
+    function indexItem(item) {
+        byId.set(item.id, item);
+        if (item.pos) byPos.set(item.pos, item);
+        item.barcodes.forEach(function (code) { byBarcode.set(String(code).toLowerCase(), item); });
+    }
+
+    function unindexItem(item) {
+        if (!item) return;
+        byId.delete(item.id);
+        if (item.pos && byPos.get(item.pos) === item) byPos.delete(item.pos);
+        item.barcodes.forEach(function (code) {
+            var key = String(code).toLowerCase();
+            if (byBarcode.get(key) === item) byBarcode.delete(key);
+        });
+    }
+
+    function adopt(rows, replace) {
         rows.forEach(function (row) {
-            if (!row || byId.has(row[0])) return;
-            var barcodes = row[11] ? String(row[11]).split('|').filter(Boolean) : [];
-            var item = {
-                id: row[0],
-                name: row[1] || '',
-                display: row[2] || '',
-                slug: row[3] || '',
-                pos: String(row[4] || ''),
-                price: Number(row[5] || 0),
-                discount: row[6] === null || row[6] === '' ? null : Number(row[6]),
-                stock: Number(row[7] || 0),
-                category: row[8] || '',
-                categorySlug: row[9] || '',
-                image: row[10] || '',
-                barcodes: barcodes,
-                status: row[12] || (Number(row[7] || 0) > 0 ? 'in_stock' : 'out_of_stock'),
-                haystack: (row[1] + ' ' + (row[2] || '') + ' ' + (row[4] || '') + ' ' + (row[8] || '') + ' ' + (row[11] || '')).toLowerCase()
-            };
+            if (!row || row[0] === undefined || row[0] === null) return;
+            var id = row[0];
+            var existing = byId.get(id);
+            if (existing && !replace) return;
+            if (existing) {
+                unindexItem(existing);
+                var idx = items.indexOf(existing);
+                if (idx !== -1) items.splice(idx, 1);
+            }
+            var item = toItem(row);
+            rawById.set(id, row);
             items.push(item);
-            byId.set(item.id, item);
-            if (item.pos) byPos.set(item.pos, item);
-            barcodes.forEach(function (code) { byBarcode.set(String(code).toLowerCase(), item); });
+            indexItem(item);
+        });
+    }
+
+    function removeIds(ids) {
+        (ids || []).forEach(function (id) {
+            var item = byId.get(id);
+            if (!item) return;
+            unindexItem(item);
+            rawById.delete(id);
+            var idx = items.indexOf(item);
+            if (idx !== -1) items.splice(idx, 1);
         });
     }
 
@@ -104,6 +170,7 @@
         byId = new Map();
         byPos = new Map();
         byBarcode = new Map();
+        rawById = new Map();
         complete = false;
     }
 
@@ -194,9 +261,76 @@
         for (var page = 1; page <= pages; page++) {
             var rows = await readPage(revision, page);
             if (!rows) return false;
-            adopt(rows);
+            adopt(rows, false);
         }
         complete = true;
+        return true;
+    }
+
+    async function fullSync(head) {
+        resetMemory();
+        await clearPages();
+        await writeMeta({
+            revision: head.revision,
+            pages: head.pages,
+            count: head.count,
+            latest_update: head.latest_update || null,
+            barcode_max: head.barcode_max || 0,
+            complete: false,
+            savedAt: Date.now()
+        });
+        for (var page = 1; page <= head.pages; page++) {
+            var cached = await readPage(head.revision, page);
+            var rows = cached;
+            if (!rows) {
+                var payload = await fetchJson(cfg.snapshotUrl + '?page=' + page);
+                if (payload.revision !== head.revision) {
+                    head = payload;
+                    page = 0;
+                    resetMemory();
+                    await clearPages();
+                    continue;
+                }
+                rows = payload.items || [];
+                await writePage(head.revision, page, rows);
+            }
+            adopt(rows, true);
+            complete = page === head.pages;
+        }
+        await writeMeta({
+            revision: head.revision,
+            pages: head.pages,
+            count: head.count,
+            latest_update: head.latest_update || null,
+            barcode_max: head.barcode_max || 0,
+            complete: true,
+            savedAt: Date.now()
+        });
+        complete = true;
+        return true;
+    }
+
+    async function deltaSync(saved, head) {
+        if (!saved || !saved.complete || !saved.latest_update) return false;
+        if (!byId.size) {
+            var loaded = await loadSaved(saved.revision, saved.pages);
+            if (!loaded) return false;
+        }
+        var url = cfg.snapshotUrl + '?since=' + encodeURIComponent(saved.latest_update)
+            + '&since_barcode=' + encodeURIComponent(saved.barcode_max || 0);
+        var payload = await fetchJson(url);
+        if (!payload || payload.mode !== 'delta' || payload.full) return false;
+        if (payload.revision !== head.revision) {
+            // Snapshot moved while we were fetching; retry next sync.
+            return false;
+        }
+        if (Array.isArray(payload.items) && payload.items.length) adopt(payload.items, true);
+        if (Array.isArray(payload.removed) && payload.removed.length) removeIds(payload.removed);
+        // If counts drift (e.g. hard-deleted rows), fall back to a full sync.
+        if (typeof head.count === 'number' && head.count !== byId.size) return false;
+        complete = true;
+        await clearPages();
+        await persistAll(head.revision, head);
         return true;
     }
 
@@ -209,50 +343,29 @@
             try {
                 head = await fetchJson(cfg.snapshotUrl);
             } catch (e) {
-                if (saved && saved.revision) await loadSaved(saved.revision, saved.pages);
+                if (saved && saved.revision && !byId.size) await loadSaved(saved.revision, saved.pages);
                 return;
             }
 
             if (saved && saved.revision === head.revision && saved.complete) {
-                var ok = await loadSaved(saved.revision, head.pages);
-                if (ok) return;
+                if (!byId.size) await loadSaved(saved.revision, head.pages);
+                complete = true;
+                return;
             }
 
-            resetMemory();
-            await writeMeta({
-                revision: head.revision,
-                pages: head.pages,
-                count: head.count,
-                complete: false,
-                savedAt: Date.now()
-            });
-            for (var page = 1; page <= head.pages; page++) {
-                var cached = await readPage(head.revision, page);
-                var rows = cached;
-                if (!rows) {
-                    var payload = await fetchJson(cfg.snapshotUrl + '?page=' + page);
-                    if (payload.revision !== head.revision) {
-                        head = payload;
-                        page = 0;
-                        resetMemory();
-                        continue;
-                    }
-                    rows = payload.items || [];
-                    await writePage(head.revision, page, rows);
+            if (saved && saved.complete && saved.latest_update) {
+                try {
+                    var ok = await deltaSync(saved, head);
+                    if (ok) return;
+                } catch (e) {
+                    // Fall back to a full sync below.
                 }
-                adopt(rows);
-                complete = page === head.pages;
             }
-            await writeMeta({
-                revision: head.revision,
-                pages: head.pages,
-                count: head.count,
-                complete: true,
-                savedAt: Date.now()
-            });
-            complete = true;
+
+            await fullSync(head);
         } catch (e) {
-            complete = false;
+            // Keep whatever local data is already loaded.
+            if (byId.size) complete = true;
         } finally {
             syncing = false;
         }
@@ -392,9 +505,15 @@
         paintNote();
         sync();
         if (pendingCount()) flush();
+        setInterval(function () {
+            if (document.visibilityState === 'visible') sync();
+        }, 60000);
     });
     window.addEventListener('online', function () {
         sync();
         flush();
+    });
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') sync();
     });
 })();

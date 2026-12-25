@@ -944,24 +944,42 @@
                         return;
                     }
 
-                    if (window.catalogCache && catalogCache.count() > 0) {
+                    var key = mode + '|' + q + '|' + this.category;
+                    var hasLocalCache = window.catalogCache && catalogCache.count() > 0;
+                    var localComplete = window.catalogCache && catalogCache.isComplete();
+                    var showedLocal = false;
+
+                    if (hasLocalCache) {
                         var local = catalogCache.search(q, mode, this.category, 80, 'live');
-                        if (local.items.length || catalogCache.isComplete()) {
+                        if (local.items.length > 0) {
                             this.results = local.items;
                             this.total = local.total;
                             this.exactMatch = !!local.exact;
                             this.loading = false;
                             this.open = true;
                             this.fitSearchNames();
+                            showedLocal = true;
+                            // When the local catalog is complete we still refresh from the server
+                            // so price/name/image/stock changes appear without a full re-download.
+                            // If offline, keep the local results.
+                            if (!localComplete || !navigator.onLine) return;
+                        } else if (localComplete && !navigator.onLine) {
+                            // Offline with a complete cache: empty result is authoritative.
+                            this.results = [];
+                            this.total = 0;
+                            this.exactMatch = false;
+                            this.loading = false;
+                            this.open = true;
                             return;
                         }
+                        // Complete cache but no local match while online: fall through to server
+                        // so newly synced/changed items appear immediately.
                     }
 
-                    var key = mode + '|' + q + '|' + this.category;
-
                     // Re-typing or deleting characters used to re-hit the server
-                    // for text we had already fetched.
-                    if (cache.has(key)) {
+                    // for text we had already fetched. Skip this when the local catalog is
+                    // complete so server freshness checks can pick up price/name/image changes.
+                    if (!localComplete && cache.has(key)) {
                         var hit = cache.get(key);
                         this.results = hit.items;
                         this.total = hit.total;
@@ -974,8 +992,10 @@
 
                     if (this._abortController) this._abortController.abort();
                     this._abortController = new AbortController();
-                    this.loading = true;
-                    this.open = true;
+                    if (!showedLocal) {
+                        this.loading = true;
+                        this.open = true;
+                    }
 
                     // No limit for text: the server returns every match so
                     // nothing is hidden. Barcode / id lookups resolve to one
@@ -994,9 +1014,13 @@
                         this.total = typeof data.total === 'number' ? data.total : this.results.length;
                         this.exactMatch = data.exact_match || false;
                         this.loading = false;
+                        this.open = true;
                         if (cache.size >= CACHE_MAX) cache.clear();
                         cache.set(key, { items: this.results, exactMatch: this.exactMatch, total: this.total });
                         this.fitSearchNames();
+                        if (window.catalogCache && typeof catalogCache.sync === 'function') {
+                            catalogCache.sync();
+                        }
                     }.bind(this))
                     .catch(function(err) {
                         if (err.name !== 'AbortError') this.loading = false;

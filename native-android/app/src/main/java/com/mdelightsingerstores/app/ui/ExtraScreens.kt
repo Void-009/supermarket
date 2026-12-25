@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -151,7 +154,7 @@ fun AboutScreen(copy: Copy) {
                 @Suppress("DEPRECATION")
                 info.versionCode.toLong()
             }
-        }.getOrDefault("2.2.0" to 17L)
+        }.getOrDefault("2.2.4" to 21L)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         StoreLogo(Modifier.size(88.dp))
@@ -173,13 +176,15 @@ fun LiveChatPanel(viewModel: StoreViewModel, copy: Copy, onClose: () -> Unit, on
     val session by viewModel.session.collectAsState()
     val messages by viewModel.chatMessages.collectAsState()
     var draft by remember { mutableStateOf("") }
-    Card(
-        Modifier.fillMaxWidth().padding(12.dp).height(420.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-    ) {
-        Column(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val panelHeight = (maxHeight * 0.62f).coerceIn(220.dp, 420.dp)
+        Card(
+            Modifier.fillMaxWidth().padding(12.dp).height(panelHeight),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+        ) {
+            Column(Modifier.fillMaxSize()) {
             Row(
                 Modifier.fillMaxWidth().background(Emerald).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -229,6 +234,7 @@ fun LiveChatPanel(viewModel: StoreViewModel, copy: Copy, onClose: () -> Unit, on
                     ) { Text(copy.send) }
                 }
             }
+            }
         }
     }
 }
@@ -256,6 +262,7 @@ fun OrderSuccessScreen(
         return
     }
     val qr = remember(detail.qrPngBase64, detail.qrPayload, detail.items) { OrderQr.bitmapFor(detail) }
+    var itemsOpen by remember(detail.id) { mutableStateOf(false) }
     val success = justPlaced == detail.id
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (success) {
@@ -279,16 +286,15 @@ fun OrderSuccessScreen(
                 }
             }
         }
+        // Show the collection QR near the top so it never requires scrolling to the bottom.
+        if (qr != null) {
+            QrCard(qr, detail, copy) { qrLarge = true }
+        }
         if (!detail.isCancelled) {
             StatusTimeline(detail, copy)
         }
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(copy.orderDetails, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    Text(statusLabel(detail.status, copy).uppercase(), color = Emerald, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
-                }
-                Text(copy.itemsOrdered, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+        FoldSection(copy.itemsOrdered, itemsOpen, { itemsOpen = !itemsOpen }, copy.tapToExpand) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 detail.items.forEach { line ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ProductImage(line.image, line.name.orEmpty(), Modifier.size(48.dp))
@@ -303,6 +309,14 @@ fun OrderSuccessScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(copy.total, fontWeight = FontWeight.Bold)
                     Text(naira(detail.totalAmount), color = Emerald, fontWeight = FontWeight.ExtraBold)
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(copy.orderDetails, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Text(statusLabel(detail.status, copy).uppercase(), color = Emerald, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelSmall)
                 }
                 Text(copy.deliveryInfo, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                 Text("${copy.method}: ${if (detail.deliveryMethod == "delivery") copy.homeDelivery else copy.storePickup}")
@@ -327,9 +341,6 @@ fun OrderSuccessScreen(
                     }
                 }
             }
-        }
-        if (qr != null) {
-            QrCard(qr, detail, copy) { qrLarge = true }
         }
         Button(
             onClick = { nav.navigate("shop") { launchSingleTop = true } },

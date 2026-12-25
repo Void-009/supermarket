@@ -429,7 +429,7 @@ class PosSyncService
     }
 
     /**
-     * Keep exactly one live row per parent + name.
+     * Keep exactly one live row per parent + variation identity.
      *
      * The till routinely keeps listing a variation after it minted a
      * replacement id for the same pack size, or sells the same pack under
@@ -437,17 +437,21 @@ class PosSyncService
      * present, so reconcile hides nothing, and the customer is shown two
      * identical cartons and has no way to know which one is real.
      *
-     * So whenever the till touches a variation, any other live sibling that
-     * normalizes to the same name is tombstoned. This is the same write
-     * deactivate() and reconcileCatalog() use, which means it is fully
-     * reversible: the till listing that id again revives it, and the row the
-     * till just touched is never a candidate.
+     * So whenever the till touches a variation, any other live sibling
+     * variation under the same parent with the same canonical grouping key
+     * (normalized name + cost) is tombstoned. Name alone is intentionally NOT
+     * enough: different pack variants can share a base/parent name, and a
+     * same-named but differently-priced pack must not tombstone its sibling.
+     * This is the same write deactivate() and reconcileCatalog() use, which
+     * means it is fully reversible: the till listing that id again revives it,
+     * and the row the till just touched is never a candidate.
      *
-     * owned_by_pos is deliberately not consulted here, for the same reason
-     * reconcile skips it on variations: a second live row with the same
-     * parent and the same name is a duplicate no matter who typed it, and
-     * the customer cannot tell the difference. Rows an admin already hid are
-     * left exactly as they are.
+     * Only variation-vs-variation siblings under the same parent are compared
+     * (never the parent product itself). owned_by_pos is deliberately not
+     * consulted here, for the same reason reconcile skips it on variations: a
+     * second live row with the same parent and the same identity is a
+     * duplicate no matter who typed it, and the customer cannot tell the
+     * difference. Rows an admin already hid are left exactly as they are.
      */
     private function retireSameNameSiblings(Item $item): void
     {
@@ -455,8 +459,9 @@ class PosSyncService
             return;
         }
 
+        $groupKey = Item::variationGroupKey($item);
         $nameKey = Item::normalizedNameKey((string) $item->name);
-        if ($nameKey === '') {
+        if ($nameKey === '' || $groupKey === '') {
             return;
         }
 
@@ -467,9 +472,16 @@ class PosSyncService
             ->where('hidden_by_admin', false)
             ->get();
 
-        $losers = $siblings->filter(
-            fn (Item $sibling) => Item::normalizedNameKey((string) $sibling->name) === $nameKey
-        );
+        // Only retire true same-pack duplicates: same parent (variation-vs-variation)
+        // AND same canonical grouping key (normalized name + cost). A shared name
+        // alone is not enough when cost/pack identity differs.
+        $losers = $siblings->filter(function (Item $sibling) use ($groupKey) {
+            if (! $sibling->isVariation()) {
+                return false;
+            }
+
+            return Item::variationGroupKey($sibling) === $groupKey;
+        });
 
         if ($losers->isEmpty()) {
             return;
@@ -483,10 +495,11 @@ class PosSyncService
             'last_synced_at' => now(),
         ]);
 
-        Log::info('POS retire duplicate variation(s) under {parent}: {ids} (kept {kept})', [
+        Log::info('POS retire duplicate variation(s) under {parent}: {ids} (kept {kept}, key {key})', [
             'parent' => $item->parent_item_number,
             'ids' => $losers->pluck('pos_item_id')->implode(', '),
             'kept' => $item->pos_item_id,
+            'key' => $groupKey,
         ]);
     }
 

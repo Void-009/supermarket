@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.os.SystemClock
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -34,23 +35,29 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.mdelightsingerstores.app.ui.theme.Emerald
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+
+private const val SCAN_COOLDOWN_MS = 2_500L
 
 @SuppressLint("UnsafeOptInUsageError")
 @Composable
 fun BarcodeCamera(
     resetKey: Int,
     hint: String,
+    active: Boolean = true,
     onCode: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnCode by rememberUpdatedState(onCode)
-    val lastCode = remember { AtomicReference("") }
-    val lastAt = remember { AtomicLong(0L) }
+    val activeRef = remember { AtomicBoolean(active) }
+    val lastAcceptedAt = remember { AtomicLong(0L) }
+    val analysisRef = remember { AtomicReference<ImageAnalysis?>(null) }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val scanner = remember { BarcodeScanning.getClient() }
+    val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
     val previewView = remember {
         PreviewView(context).apply {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
@@ -58,54 +65,79 @@ fun BarcodeCamera(
         }
     }
 
-    LaunchedEffect(resetKey) {
-        lastCode.set("")
-        lastAt.set(0L)
+    val analyzer = remember {
+        ImageAnalysis.Analyzer { proxy: ImageProxy ->
+            val now = SystemClock.elapsedRealtime()
+            if (!activeRef.get() || now - lastAcceptedAt.get() < SCAN_COOLDOWN_MS) {
+                proxy.close()
+                return@Analyzer
+            }
+            val media = proxy.image
+            if (media == null) {
+                proxy.close()
+                return@Analyzer
+            }
+            val image = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
+            try {
+                scanner.process(image)
+                    .addOnSuccessListener { codes ->
+                        val value = codes.firstOrNull()?.rawValue?.trim().orEmpty()
+                        val acceptedAt = lastAcceptedAt.get()
+                        if (value.isBlank() || !activeRef.get() || SystemClock.elapsedRealtime() - acceptedAt < SCAN_COOLDOWN_MS) {
+                            return@addOnSuccessListener
+                        }
+                        if (lastAcceptedAt.compareAndSet(acceptedAt, SystemClock.elapsedRealtime())) {
+                            mainExecutor.execute { latestOnCode(value) }
+                        }
+                    }
+                    .addOnFailureListener { }
+                    .addOnCompleteListener { proxy.close() }
+            } catch (_: Exception) {
+                proxy.close()
+            }
+        }
+    }
+
+    LaunchedEffect(active, resetKey) {
+        activeRef.set(active)
+        val analysis = analysisRef.get()
+        analysis?.clearAnalyzer()
+        if (active) analysis?.setAnalyzer(analysisExecutor, analyzer)
     }
 
     DisposableEffect(lifecycleOwner) {
-        val mainExecutor = ContextCompat.getMainExecutor(context)
+        var disposed = false
+        var boundProvider: ProcessCameraProvider? = null
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
-            val provider = providerFuture.get()
+            if (disposed) return@addListener
+            val provider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
+            boundProvider = provider
             val preview = Preview.Builder().build().also {
                 it.surfaceProvider = previewView.surfaceProvider
             }
             val analysis = ImageAnalysis.Builder()
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
-            analysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                val media = imageProxy.image
-                if (media == null) {
-                    imageProxy.close()
-                    return@setAnalyzer
-                }
-                val image = InputImage.fromMediaImage(media, imageProxy.imageInfo.rotationDegrees)
-                scanner.process(image)
-                    .addOnSuccessListener { codes ->
-                        val value = codes.firstOrNull()?.rawValue?.trim().orEmpty()
-                        if (value.isBlank()) return@addOnSuccessListener
-                        val now = SystemClock.elapsedRealtime()
-                        val previous = lastCode.get()
-                        val recentSame = value == previous && now - lastAt.get() < 1600L
-                        if (recentSame) return@addOnSuccessListener
-                        lastCode.set(value)
-                        lastAt.set(now)
-                        mainExecutor.execute { latestOnCode(value) }
-                    }
-                    .addOnCompleteListener { imageProxy.close() }
+            analysisRef.set(analysis)
+            if (activeRef.get()) analysis.setAnalyzer(analysisExecutor, analyzer)
+            runCatching {
+                provider.unbindAll()
+                provider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    analysis,
+                )
             }
-            provider.unbindAll()
-            provider.bindToLifecycle(
-                lifecycleOwner,
-                CameraSelector.DEFAULT_BACK_CAMERA,
-                preview,
-                analysis,
-            )
         }, mainExecutor)
 
         onDispose {
-            runCatching { providerFuture.get().unbindAll() }
+            disposed = true
+            activeRef.set(false)
+            analysisRef.get()?.clearAnalyzer()
+            analysisRef.set(null)
+            runCatching { boundProvider?.unbindAll() }
             scanner.close()
             analysisExecutor.shutdown()
         }

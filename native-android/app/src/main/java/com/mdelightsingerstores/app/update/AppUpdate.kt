@@ -15,7 +15,9 @@ import java.util.concurrent.TimeUnit
 object AppUpdate {
     fun installedVersionCode(context: Context): Int {
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode.toInt() else {
+        return if (Build.VERSION.SDK_INT >= 28) {
+            info.longVersionCode.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+        } else {
             @Suppress("DEPRECATION")
             info.versionCode
         }
@@ -25,6 +27,10 @@ object AppUpdate {
         val latest = remote?.versionCode ?: return false
         return latest > installed && !remote.apkUrl.isNullOrBlank()
     }
+
+    /** Only a server-flagged force update should block the user from using the app. */
+    fun isForced(installed: Int, remote: AppVersionResponse?): Boolean =
+        remote?.force == true && needsUpdate(installed, remote)
 
     fun apkFile(context: Context): File = File(context.cacheDir, "mdelight-update.apk")
 
@@ -40,25 +46,34 @@ object AppUpdate {
             }
             val body = response.body ?: error("The update file was empty.")
             val target = apkFile(context)
+            val temp = File(context.cacheDir, "mdelight-update.apk.part")
+            temp.delete()
             val total = body.contentLength()
-            body.byteStream().use { input ->
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    var copied = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        copied += read
-                        if (total > 0) {
-                            onProgress?.invoke(((copied * 100) / total).toInt().coerceIn(0, 100))
+            try {
+                body.byteStream().use { input ->
+                    temp.outputStream().use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var copied = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            copied += read
+                            if (total > 0) {
+                                onProgress?.invoke(((copied * 100) / total).toInt().coerceIn(0, 100))
+                            }
                         }
+                        output.flush()
                     }
                 }
-            }
-            if (target.length() < 1024) {
-                target.delete()
-                error("The update file was empty.")
+                if (temp.length() < 1024) error("The update file was empty.")
+                if (!temp.renameTo(target)) {
+                    target.delete()
+                    if (!temp.renameTo(target)) error("Could not save the update file.")
+                }
+            } catch (error: Exception) {
+                temp.delete()
+                throw error
             }
             onProgress?.invoke(100)
             return target

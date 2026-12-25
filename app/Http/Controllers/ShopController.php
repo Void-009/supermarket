@@ -152,10 +152,12 @@ class ShopController extends Controller
             $pickerVariations->prepend($parent);
         }
 
+        $nameParent = $isVariation ? $parent : $item;
+
         $pickerProduct = [
             'id' => $item->id,
             'name' => $item->name,
-            'display_name' => $item->display_name,
+            'display_name' => $item->variationPickerName($nameParent),
             'slug' => $item->slug,
             'selling_price' => (float) $item->effectivePrice(),
             'compare_at_price' => $item->isDiscounted() ? (float) $item->selling_price : null,
@@ -165,11 +167,11 @@ class ShopController extends Controller
             'max_purchasable_quantity' => $item->maxPurchasableQuantity(),
             'is_smaller_unit' => $item->isSmallerUnitThanParent(),
             'is_variation' => (bool) $isVariation,
-            'variations' => $pickerVariations->map(function ($v) {
+            'variations' => $pickerVariations->map(function ($v) use ($nameParent) {
                 return [
                     'id' => $v->id,
                     'name' => $v->name,
-                    'display_name' => $v->display_name,
+                    'display_name' => $v->variationPickerName($nameParent),
                     'slug' => $v->slug,
                     'selling_price' => (float) $v->effectivePrice(),
                     'compare_at_price' => $v->isDiscounted() ? (float) $v->selling_price : null,

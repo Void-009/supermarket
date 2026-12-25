@@ -78,7 +78,7 @@ class SessionStore(private val context: Context) {
         context.sessionDataStore.edit { prefs ->
             val current = parseGuestOrders(prefs[guestOrdersKey].orEmpty())
                 .filterNot { it.orderId == orderId }
-            val next = (current + GuestOrderRef(orderId, token)).takeLast(8)
+            val next = (current + GuestOrderRef(orderId, token)).takeLast(50)
             prefs[guestOrdersKey] = next.joinToString(",") { "${it.orderId}:${it.token}" }
         }
     }

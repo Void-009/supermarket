@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,8 +48,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,10 +73,12 @@ import com.mdelightsingerstores.app.R
 import com.mdelightsingerstores.app.data.CategoryCard
 import com.mdelightsingerstores.app.data.ItemCard
 import com.mdelightsingerstores.app.data.ItemDetail
+import com.mdelightsingerstores.app.data.ItemVariation
 import com.mdelightsingerstores.app.data.asImageUrl
 import com.mdelightsingerstores.app.data.availableQty
 import com.mdelightsingerstores.app.data.label
 import com.mdelightsingerstores.app.data.naira
+import com.mdelightsingerstores.app.data.pickerOptions
 import com.mdelightsingerstores.app.ui.theme.Emerald
 import com.mdelightsingerstores.app.ui.theme.EmeraldDark
 import com.mdelightsingerstores.app.ui.theme.EmeraldSoft
@@ -135,24 +141,40 @@ fun ProductCard(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     onClick: () -> Unit,
+    onAdd: ((Long, Int) -> Unit)? = null,
 ) {
-    val stock = item.stockStatus.orEmpty()
-    val qty = item.availableQty()
-    val out = stock.contains("out", ignoreCase = true) || !item.isPurchasableOnline || qty <= 0
+    val options = item.pickerOptions()
+    var selectedId by remember(item.id, options) {
+        mutableStateOf(options.firstOrNull { it.id == item.id }?.id ?: options.firstOrNull()?.id ?: item.id)
+    }
+    val selected = options.firstOrNull { it.id == selectedId }
+    val stock = (selected?.stockStatus ?: item.stockStatus).orEmpty()
+    val qtyAvailable = selected?.availableQty() ?: item.availableQty()
+    val price = selected?.let { if (it.effectivePrice > 0) it.effectivePrice else it.sellingPrice } ?: item.effectivePrice
+    val out = stock.contains("out", ignoreCase = true) || !(selected?.isPurchasableOnline ?: item.isPurchasableOnline) || qtyAvailable <= 0
+    var qty by remember(item.id, selectedId) { mutableIntStateOf(1) }
+    val hasOptions = options.isNotEmpty()
     Card(
         modifier = modifier
-            .height(if (compact) 268.dp else 292.dp)
-            .clickable(onClick = onClick),
+            .then(if (hasOptions) Modifier else Modifier.height(if (compact) 268.dp else 292.dp))
+            .then(if (hasOptions) Modifier else Modifier.clickable(onClick = onClick)),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
     ) {
-        Column(Modifier.fillMaxSize().padding(if (compact) 8.dp else 10.dp)) {
+        Column(
+            Modifier
+                .then(if (hasOptions) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
+                .padding(if (compact) 8.dp else 10.dp),
+        ) {
             ProductImage(
                 item.imageUrl,
                 item.label(),
-                Modifier.fillMaxWidth().weight(1f),
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (hasOptions) Modifier.height(if (compact) 110.dp else 132.dp) else Modifier.weight(1f))
+                    .clickable(onClick = onClick),
             )
             Text(
                 item.categoryName.orEmpty().ifBlank { " " }.uppercase(),
@@ -169,14 +191,14 @@ fun ProductCard(
                 minLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 4.dp).height(40.dp),
+                modifier = Modifier.padding(top = 4.dp).height(40.dp).clickable(onClick = onClick),
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.height(22.dp),
             ) {
-                Text(naira(item.effectivePrice), color = Emerald, fontWeight = FontWeight.Bold)
+                Text(naira(price), color = Emerald, fontWeight = FontWeight.Bold)
                 if (item.isDiscounted && item.sellingPrice > item.effectivePrice) {
                     Text(
                         naira(item.sellingPrice),
@@ -187,13 +209,93 @@ fun ProductCard(
                 }
             }
             Text(
-                if (out) copy.outOfStock else "${copy.availableQty}: $qty",
+                if (out) copy.outOfStock else "${copy.availableQty}: $qtyAvailable",
                 color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier.padding(top = 4.dp).height(16.dp),
             )
+            if (options.isNotEmpty()) {
+                Text(
+                    copy.chooseAVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                VariationPicker(
+                    options = options,
+                    selectedId = selectedId,
+                    copy = copy,
+                    compact = true,
+                    onSelect = { selectedId = it },
+                )
+                if (!out && onAdd != null) {
+                    QuantityStepper(qty.coerceAtMost(qtyAvailable.coerceAtLeast(1)), qtyAvailable) { qty = it }
+                    Button(
+                        onClick = { onAdd(selectedId, qty.coerceIn(1, qtyAvailable.coerceAtLeast(1))) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    ) { Text(copy.addToCart) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VariationPicker(
+    options: List<ItemVariation>,
+    selectedId: Long?,
+    copy: Copy,
+    compact: Boolean = false,
+    onSelect: (Long) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+        options.forEach { variation ->
+            val selected = variation.id == selectedId
+            val available = variation.availableQty()
+            val out = available <= 0 || variation.stockStatus.orEmpty().contains("out", ignoreCase = true)
+            Card(
+                onClick = { onSelect(variation.id) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (selected) Emerald.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                ),
+                border = BorderStroke(
+                    if (selected) 2.dp else 1.dp,
+                    if (selected) Emerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                ),
+            ) {
+                Row(Modifier.padding(if (compact) 8.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!compact) {
+                        ProductImage(variation.imageUrl, variation.label(), Modifier.size(44.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            variation.label(),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = if (compact) 12.sp else 14.sp,
+                        )
+                        Text(
+                            naira(if (variation.effectivePrice > 0) variation.effectivePrice else variation.sellingPrice),
+                            color = Emerald,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = if (compact) 12.sp else 14.sp,
+                        )
+                        Text(
+                            if (out) copy.outOfStock else "${copy.availableQty}: $available",
+                            color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    if (selected) Text("✓", color = Emerald, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
@@ -260,12 +362,17 @@ fun CategoryMarquee(
     val state = rememberLazyListState()
     LaunchedEffect(categories.size) {
         if (categories.size < 2) return@LaunchedEffect
+        var lastFrameNanos = 0L
         while (true) {
-            delay(16)
+            val frameNanos = withFrameNanos { it }
+            if (lastFrameNanos == 0L) {
+                lastFrameNanos = frameNanos
+                continue
+            }
+            val dt = ((frameNanos - lastFrameNanos) / 1_000_000f).coerceIn(0f, 32f)
+            lastFrameNanos = frameNanos
             if (!state.isScrollInProgress) {
-                state.scroll {
-                    scrollBy(1.6f)
-                }
+                state.scroll { scrollBy(dt * 0.09f) }
                 if (state.firstVisibleItemIndex >= categories.size) {
                     state.scrollToItem(
                         state.firstVisibleItemIndex - categories.size,
@@ -461,7 +568,13 @@ fun ChoiceCard(
             )
         }
         if (!trailing.isNullOrBlank()) {
-            Text(trailing, color = EmeraldDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(
+                trailing,
+                color = EmeraldDark,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                textDecoration = if (struck) TextDecoration.LineThrough else TextDecoration.None,
+            )
         }
     }
 }
@@ -604,17 +717,23 @@ fun ProductSheet(
     detail: ItemDetail?,
     copy: Copy,
     onDismiss: () -> Unit,
-    onAdd: (Int) -> Unit,
+    onAdd: (Long, Int) -> Unit,
     onOpenFull: () -> Unit,
 ) {
     var qty by remember(card.id) { mutableIntStateOf(1) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val name = detail?.label() ?: card.label()
-    val price = detail?.effectivePrice ?: card.effectivePrice
-    val image = detail?.imageUrl ?: card.imageUrl
-    val purchasable = detail?.isPurchasableOnline ?: card.isPurchasableOnline
-    val stock = detail?.stockStatus ?: card.stockStatus
-    val available = detail?.availableQty() ?: card.availableQty()
+    val options = (detail?.pickerOptions().orEmpty()).ifEmpty { card.pickerOptions() }
+    var selectedId by remember(card.id, detail?.id, options) {
+        mutableStateOf(options.firstOrNull { it.id == card.id }?.id ?: options.firstOrNull()?.id ?: card.id)
+    }
+    val selected = options.firstOrNull { it.id == selectedId }
+    val name = selected?.label()?.takeIf { it.isNotBlank() } ?: detail?.label() ?: card.label()
+    val price = selected?.let { if (it.effectivePrice > 0) it.effectivePrice else it.sellingPrice }
+        ?: detail?.effectivePrice ?: card.effectivePrice
+    val image = selected?.imageUrl ?: detail?.imageUrl ?: card.imageUrl
+    val purchasable = selected?.isPurchasableOnline ?: detail?.isPurchasableOnline ?: card.isPurchasableOnline
+    val stock = selected?.stockStatus ?: detail?.stockStatus ?: card.stockStatus
+    val available = selected?.availableQty() ?: detail?.availableQty() ?: card.availableQty()
     val out = stock.orEmpty().contains("out", ignoreCase = true) || !purchasable || available <= 0
     LaunchedEffect(available) {
         if (available > 0 && qty > available) qty = available
@@ -622,7 +741,10 @@ fun ProductSheet(
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             ProductImage(image, name, Modifier.fillMaxWidth().height(180.dp))
             if (!card.categoryName.isNullOrBlank()) {
                 Text(card.categoryName.orEmpty().uppercase(), color = Emerald, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -654,12 +776,24 @@ fun ProductSheet(
             if (!detail?.description.isNullOrBlank()) {
                 Text(detail?.description.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4, overflow = TextOverflow.Ellipsis)
             }
+            if (options.isNotEmpty()) {
+                Text(copy.chooseAVariant, fontWeight = FontWeight.SemiBold)
+                VariationPicker(
+                    options = options,
+                    selectedId = selectedId,
+                    copy = copy,
+                    onSelect = {
+                        selectedId = it
+                        qty = 1
+                    },
+                )
+            }
             if (!out) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuantityStepper(qty, available) { qty = it }
                     Spacer(Modifier.weight(1f))
                     Button(
-                        onClick = { onAdd(qty.coerceIn(1, available.coerceAtLeast(1))) },
+                        onClick = { onAdd(selectedId, qty.coerceIn(1, available.coerceAtLeast(1))) },
                         colors = ButtonDefaults.buttonColors(containerColor = Emerald),
                     ) { Text(copy.addToCart) }
                 }

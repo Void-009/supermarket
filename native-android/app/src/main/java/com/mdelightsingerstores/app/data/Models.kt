@@ -103,6 +103,7 @@ data class ItemCard(
     val quantity: Int = 0,
     val effectiveQuantity: Int = 0,
     val maxPurchasableQuantity: Int = 0,
+    val variations: List<ItemVariation> = emptyList(),
 )
 
 data class ItemVariation(
@@ -135,6 +136,9 @@ data class ItemDetail(
     val quantity: Int = 0,
     val effectiveQuantity: Int = 0,
     val maxPurchasableQuantity: Int = 0,
+    val parentItemNumber: String? = null,
+    val isVariation: Boolean = false,
+    val posItemId: String? = null,
 )
 
 data class HomeResponse(
@@ -179,6 +183,23 @@ data class CatalogRow(
 ) {
     fun label(): String = displayName.ifBlank { name }
 
+    fun isVariationRow(): Boolean = posItemId.contains('@')
+
+    fun parentPosId(): String = if (isVariationRow()) posItemId.substringBefore('@') else posItemId
+
+    fun toItemVariation(): ItemVariation = ItemVariation(
+        id = id,
+        name = name,
+        displayName = label(),
+        sellingPrice = sellingPrice,
+        effectivePrice = discountPrice ?: sellingPrice,
+        imageUrl = imageUrl,
+        stockStatus = stockStatus,
+        quantity = stock,
+        effectiveQuantity = stock,
+        isPurchasableOnline = stock > 0 && !stockStatus.contains("out", ignoreCase = true),
+    )
+
     fun toSearchItem(): SearchItem = SearchItem(
         id = id,
         name = name,
@@ -190,8 +211,33 @@ data class CatalogRow(
         category = category,
         quantity = stock,
         stock = stock,
+        isVariation = isVariationRow(),
+    )
+
+    /** Keeps barcode/POS identifiers from the snapshot while refreshing live price/stock. */
+    fun withUpdated(item: SearchItem): CatalogRow = copy(
+        name = item.name?.takeIf { it.isNotBlank() } ?: name,
+        displayName = item.displayName?.takeIf { it.isNotBlank() } ?: displayName,
+        sellingPrice = item.sellingPrice,
+        discountPrice = item.discountPrice,
+        stock = maxOf(item.stock, item.quantity),
+        category = item.category?.takeIf { it.isNotBlank() } ?: category,
+        imageUrl = item.imageUrl ?: imageUrl,
+        stockStatus = item.stockStatus?.takeIf { it.isNotBlank() } ?: stockStatus,
     )
 }
+
+fun SearchItem.toCatalogRow(): CatalogRow = CatalogRow(
+    id = id,
+    name = name.orEmpty(),
+    displayName = displayName.orEmpty(),
+    sellingPrice = sellingPrice,
+    discountPrice = discountPrice,
+    stock = maxOf(stock, quantity),
+    category = category.orEmpty(),
+    imageUrl = imageUrl,
+    stockStatus = stockStatus.orEmpty(),
+)
 
 data class ItemsResponse(
     val success: Boolean = false,
@@ -222,6 +268,8 @@ data class SearchItem(
     val category: String? = null,
     val quantity: Int = 0,
     val stock: Int = 0,
+    val variations: List<ItemVariation> = emptyList(),
+    val isVariation: Boolean = false,
 )
 
 data class SearchResponse(
@@ -438,6 +486,33 @@ fun ItemDetail.label(): String = displayName?.takeIf { it.isNotBlank() } ?: name
 
 fun SearchItem.label(): String = displayName?.takeIf { it.isNotBlank() } ?: name.orEmpty()
 
+fun ItemVariation.label(): String = displayName?.takeIf { it.isNotBlank() } ?: name.orEmpty()
+
+fun ItemDetail.asVariation(): ItemVariation = ItemVariation(
+    id = id,
+    name = name,
+    displayName = label(),
+    sellingPrice = sellingPrice,
+    effectivePrice = if (effectivePrice > 0) effectivePrice else sellingPrice,
+    imageUrl = imageUrl,
+    isPurchasableOnline = isPurchasableOnline,
+    stockStatus = stockStatus,
+    quantity = quantity,
+    effectiveQuantity = availableQty(),
+)
+
+fun ItemCard.pickerOptions(): List<ItemVariation> =
+    variations.takeIf { it.size > 1 } ?: emptyList()
+
+fun ItemCard.attachPicker(options: List<ItemVariation>): ItemCard =
+    if (options.size > 1) copy(variations = options) else this
+
+fun ItemDetail.pickerOptions(): List<ItemVariation> =
+    variations.takeIf { it.size > 1 } ?: emptyList()
+
+fun SearchItem.pickerOptions(): List<ItemVariation> =
+    variations.takeIf { it.size > 1 } ?: emptyList()
+
 fun SearchItem.price(): Double = discountPrice ?: sellingPrice
 
 fun ItemCard.availableQty(): Int = when {
@@ -478,6 +553,7 @@ fun SearchItem.toCard(): ItemCard = ItemCard(
     stockStatus = stockStatus,
     quantity = availableQty(),
     effectiveQuantity = availableQty(),
+    variations = variations,
 )
 
 fun String?.asImageUrl(): String? {
