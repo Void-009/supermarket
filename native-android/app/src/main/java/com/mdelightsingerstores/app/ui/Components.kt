@@ -141,40 +141,24 @@ fun ProductCard(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     onClick: () -> Unit,
-    onAdd: ((Long, Int) -> Unit)? = null,
 ) {
-    val options = item.pickerOptions()
-    var selectedId by remember(item.id, options) {
-        mutableStateOf(options.firstOrNull { it.id == item.id }?.id ?: options.firstOrNull()?.id ?: item.id)
-    }
-    val selected = options.firstOrNull { it.id == selectedId }
-    val stock = (selected?.stockStatus ?: item.stockStatus).orEmpty()
-    val qtyAvailable = selected?.availableQty() ?: item.availableQty()
-    val price = selected?.let { if (it.effectivePrice > 0) it.effectivePrice else it.sellingPrice } ?: item.effectivePrice
-    val out = stock.contains("out", ignoreCase = true) || !(selected?.isPurchasableOnline ?: item.isPurchasableOnline) || qtyAvailable <= 0
-    var qty by remember(item.id, selectedId) { mutableIntStateOf(1) }
-    val hasOptions = options.isNotEmpty()
+    val stock = item.stockStatus.orEmpty()
+    val qty = item.availableQty()
+    val out = stock.contains("out", ignoreCase = true) || !item.isPurchasableOnline || qty <= 0
     Card(
         modifier = modifier
-            .then(if (hasOptions) Modifier else Modifier.height(if (compact) 268.dp else 292.dp))
-            .then(if (hasOptions) Modifier else Modifier.clickable(onClick = onClick)),
+            .height(if (compact) 268.dp else 292.dp)
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
     ) {
-        Column(
-            Modifier
-                .then(if (hasOptions) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
-                .padding(if (compact) 8.dp else 10.dp),
-        ) {
+        Column(Modifier.fillMaxSize().padding(if (compact) 8.dp else 10.dp)) {
             ProductImage(
                 item.imageUrl,
                 item.label(),
-                Modifier
-                    .fillMaxWidth()
-                    .then(if (hasOptions) Modifier.height(if (compact) 110.dp else 132.dp) else Modifier.weight(1f))
-                    .clickable(onClick = onClick),
+                Modifier.fillMaxWidth().weight(1f),
             )
             Text(
                 item.categoryName.orEmpty().ifBlank { " " }.uppercase(),
@@ -191,14 +175,14 @@ fun ProductCard(
                 minLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 4.dp).height(40.dp).clickable(onClick = onClick),
+                modifier = Modifier.padding(top = 4.dp).height(40.dp),
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.height(22.dp),
             ) {
-                Text(naira(price), color = Emerald, fontWeight = FontWeight.Bold)
+                Text(naira(item.effectivePrice), color = Emerald, fontWeight = FontWeight.Bold)
                 if (item.isDiscounted && item.sellingPrice > item.effectivePrice) {
                     Text(
                         naira(item.sellingPrice),
@@ -209,36 +193,13 @@ fun ProductCard(
                 }
             }
             Text(
-                if (out) copy.outOfStock else "${copy.availableQty}: $qtyAvailable",
+                if (out) copy.outOfStock else "${copy.availableQty}: $qty",
                 color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 modifier = Modifier.padding(top = 4.dp).height(16.dp),
             )
-            if (options.isNotEmpty()) {
-                Text(
-                    copy.chooseAVariant,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                VariationPicker(
-                    options = options,
-                    selectedId = selectedId,
-                    copy = copy,
-                    compact = true,
-                    onSelect = { selectedId = it },
-                )
-                if (!out && onAdd != null) {
-                    QuantityStepper(qty.coerceAtMost(qtyAvailable.coerceAtLeast(1)), qtyAvailable) { qty = it }
-                    Button(
-                        onClick = { onAdd(selectedId, qty.coerceIn(1, qtyAvailable.coerceAtLeast(1))) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Emerald),
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    ) { Text(copy.addToCart) }
-                }
-            }
         }
     }
 }
@@ -255,7 +216,6 @@ fun VariationPicker(
         options.forEach { variation ->
             val selected = variation.id == selectedId
             val available = variation.availableQty()
-            val out = available <= 0 || variation.stockStatus.orEmpty().contains("out", ignoreCase = true)
             Card(
                 onClick = { onSelect(variation.id) },
                 modifier = Modifier.fillMaxWidth(),
@@ -287,11 +247,13 @@ fun VariationPicker(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = if (compact) 12.sp else 14.sp,
                         )
-                        Text(
-                            if (out) copy.outOfStock else "${copy.availableQty}: $available",
-                            color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp,
-                        )
+                        if (available > 0) {
+                            Text(
+                                "${copy.availableQty}: $available",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                            )
+                        }
                     }
                     if (selected) Text("✓", color = Emerald, fontWeight = FontWeight.Bold)
                 }

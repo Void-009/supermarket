@@ -154,7 +154,7 @@ fun AboutScreen(copy: Copy) {
                 @Suppress("DEPRECATION")
                 info.versionCode.toLong()
             }
-        }.getOrDefault("2.2.4" to 21L)
+        }.getOrDefault("2.2.5" to 22L)
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         StoreLogo(Modifier.size(88.dp))

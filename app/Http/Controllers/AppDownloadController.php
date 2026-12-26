@@ -11,6 +11,9 @@ class AppDownloadController extends Controller
         $apkPath = ltrim((string) config('android_app.apk_path', 'downloads/mdelight-customer.apk'), '/');
         $configuredUrl = trim((string) config('android_app.apk_url'));
         $apkUrl = $configuredUrl !== '' ? $configuredUrl : url('/'.$apkPath);
+        $versionCode = (int) config('android_app.version_code', 14);
+        $separator = str_contains($apkUrl, '?') ? '&' : '?';
+        $apkUrl .= $separator.'v='.$versionCode;
 
         return view('pages.app-download', [
             'apkUrl' => $apkUrl,

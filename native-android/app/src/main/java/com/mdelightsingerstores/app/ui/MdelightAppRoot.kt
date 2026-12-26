@@ -448,14 +448,7 @@ private fun HomeScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(deals) { item ->
-                            ProductCard(
-                                item,
-                                copy,
-                                Modifier.width(if (item.variations.size > 1) 220.dp else 168.dp),
-                                compact = true,
-                                onClick = { onOpen(item) },
-                                onAdd = { id, qty -> viewModel.addToCart(id, qty) },
-                            )
+                            ProductCard(item, copy, Modifier.width(168.dp), compact = true) { onOpen(item) }
                         }
                     }
                 }
@@ -469,14 +462,7 @@ private fun HomeScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
                 } else {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(arrivals) { item ->
-                            ProductCard(
-                                item,
-                                copy,
-                                Modifier.width(if (item.variations.size > 1) 220.dp else 168.dp),
-                                compact = true,
-                                onClick = { onOpen(item) },
-                                onAdd = { id, qty -> viewModel.addToCart(id, qty) },
-                            )
+                            ProductCard(item, copy, Modifier.width(168.dp), compact = true) { onOpen(item) }
                         }
                     }
                 }
@@ -537,13 +523,7 @@ private fun ShopScreen(viewModel: StoreViewModel, copy: Copy, slug: String?, onO
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
                     items(items, key = { it.id }) { item ->
-                        ProductCard(
-                            item,
-                            copy,
-                            Modifier.fillMaxWidth(),
-                            onClick = { onOpen(item) },
-                            onAdd = { id, qty -> viewModel.addToCart(id, qty) },
-                        )
+                        ProductCard(item, copy, Modifier.fillMaxWidth(), onClick = { onOpen(item) })
                     }
                     if (hasMore || loadingMore) {
                         item(span = { GridItemSpan(2) }) {
@@ -659,48 +639,17 @@ private fun SearchScreen(viewModel: StoreViewModel, copy: Copy, onOpen: (ItemCar
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(results) { item ->
-                val card = item.toCard()
-                val options = card.pickerOptions().ifEmpty { item.pickerOptions() }
-                var selectedId by remember(item.id, options) {
-                    mutableStateOf(options.firstOrNull { it.id == item.id }?.id ?: options.firstOrNull()?.id ?: item.id)
-                }
-                val selected = options.firstOrNull { it.id == selectedId }
-                var qty by remember(item.id, selectedId) { mutableIntStateOf(1) }
-                val available = selected?.availableQty() ?: item.availableQty()
                 Card(
-                    Modifier.fillMaxWidth().clickable { onOpen(card) },
+                    Modifier.fillMaxWidth().clickable { onOpen(item.toCard()) },
                     shape = RoundedCornerShape(14.dp),
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            ProductImage(item.imageUrl, item.label(), Modifier.size(56.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(item.label(), fontWeight = FontWeight.Medium)
-                                Text(naira(selected?.let { if (it.effectivePrice > 0) it.effectivePrice else it.sellingPrice } ?: item.price()), color = Emerald)
-                                Text("${copy.availableQty}: $available", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        if (options.isNotEmpty()) {
-                            Text(copy.chooseAVariant, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            VariationPicker(
-                                options = options,
-                                selectedId = selectedId,
-                                copy = copy,
-                                compact = true,
-                                onSelect = {
-                                    selectedId = it
-                                    qty = 1
-                                },
-                            )
-                            if (available > 0) {
-                                QuantityStepper(qty.coerceAtMost(available.coerceAtLeast(1)), available) { qty = it }
-                                Button(
-                                    onClick = { viewModel.addToCart(selectedId, qty.coerceIn(1, available.coerceAtLeast(1))) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Emerald),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text(copy.addToCart) }
-                            }
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ProductImage(item.imageUrl, item.label(), Modifier.size(56.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(item.label(), fontWeight = FontWeight.Medium)
+                            Text(naira(item.price()), color = Emerald)
+                            Text("${copy.availableQty}: ${item.availableQty()}", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -963,13 +912,7 @@ private fun CartScreen(viewModel: StoreViewModel, nav: NavHostController, copy: 
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(copy.orderSummary, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(copy.subtotal, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(naira(cart?.subtotal ?: 0.0), fontWeight = FontWeight.SemiBold)
-                    }
-                    Text(copy.deliveryFeeNote, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(copy.total, fontWeight = FontWeight.Bold)
                         Text(naira(cart?.subtotal ?: 0.0), color = Emerald, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
