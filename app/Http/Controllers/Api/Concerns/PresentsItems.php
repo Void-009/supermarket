@@ -89,13 +89,7 @@ trait PresentsItems
      */
     protected function effectiveStockStatus(Item $item): string
     {
-        $quantity = $item->effectiveQuantity();
-
-        if ($quantity <= 0) {
-            return 'out_of_stock';
-        }
-
-        return $quantity < 5 ? 'low_stock' : 'in_stock';
+        return $item->effectiveStockStatus();
     }
 
     protected function fullUrl(?string $path): ?string

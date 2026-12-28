@@ -14,6 +14,8 @@ class CatalogSnapshotTest extends TestCase
 
     public function test_the_phone_catalog_includes_price_barcode_and_skips_hidden_items(): void
     {
+        Item::forgetPackStockFlag();
+
         $category = Category::create([
             'name' => 'Rice',
             'slug' => 'rice',
@@ -49,6 +51,7 @@ class CatalogSnapshotTest extends TestCase
             'selling_price' => 800,
             'quantity' => 0,
             'is_visible_online' => true,
+            'stock_status' => 'out_of_stock',
         ]);
 
         Item::create([
@@ -83,6 +86,8 @@ class CatalogSnapshotTest extends TestCase
         $pack = collect($page)->first(fn ($row) => $row[1] === 'Cache Rice Pack');
         $this->assertNotNull($pack);
         $this->assertSame('items/cache-rice.jpg', $pack[10]);
+        $this->assertSame(6, (int) $pack[7]);
+        $this->assertSame('in_stock', $pack[12]);
         $this->assertFalse(collect($page)->contains(fn ($row) => $row[1] === 'Secret Rice'));
     }
 

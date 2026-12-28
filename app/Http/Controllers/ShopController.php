@@ -16,7 +16,7 @@ class ShopController extends Controller
 
         $query = Item::visible()->parents()->orderImagesFirst();
 
-        if ($search = $request->input('search')) {
+        if ($search = trim((string) $request->input('search'))) {
             $query->searchable($search);
         }
 

@@ -64,112 +64,66 @@ class SearchController extends Controller
             ]);
         }
 
-        // 3. Search - optimized query with join, selected columns, bounded
-        $items = DB::table("items")
-            ->leftJoin("categories", "items.category_id", "=", "categories.id")
+        // 3. Search names with collapsed spaces, including variation names.
+        // A child hit is shown as its parent so the shop grid and the app
+        // open the sellable family instead of a dummy-stock variation row.
+        $needle = Item::searchNeedle($query);
+        $like = '%'.Item::escapeLike($needle).'%';
+        $barcodeNeedle = mb_strtolower($query);
+
+        $matchIds = DB::table("items")
             ->where("items.is_visible_online", true)
             ->where("items.hidden_by_admin", false)
             ->whereNull("items.pos_missing_since")
             ->whereIn("items.category_id", Category::activeCategoryTreeIds())
-            ->where(function ($q) use ($query) {
-                $needle = mb_strtolower($query);
-                $q->where("items.name", "like", "%{$query}%")
-                  ->orWhere("items.display_name", "like", "%{$query}%");
+            ->where(function ($q) use ($like, $barcodeNeedle, $query) {
+                $q->whereRaw(Item::collapsedSql("items.name")." LIKE ?", [$like])
+                  ->orWhereRaw(Item::collapsedSql("items.display_name")." LIKE ?", [$like]);
 
                 // MariaDB rejects LIMIT inside an IN/ANY subquery
                 // (error 1235), so this subquery must stay unbounded. It is also
                 // only worth running for queries that contain a digit: a plain
                 // word appears inside plenty of barcodes and only adds noise
                 // and scan cost. The outer limit($limit) still caps the response.
-                if (preg_match("/\d/", $needle) === 1 && mb_strlen($needle) >= 3) {
-                    $q->orWhereIn("items.id", function ($bq) use ($needle) {
+                if (preg_match("/\d/", $barcodeNeedle) === 1 && mb_strlen($barcodeNeedle) >= 3) {
+                    $q->orWhereIn("items.id", function ($bq) use ($barcodeNeedle) {
                         $bq->select("item_id")
                            ->from("item_barcodes")
-                           ->where("barcode_value", "like", "%{$needle}%");
+                           ->where("barcode_value", "like", "%{$barcodeNeedle}%");
                     });
                 }
             })
-            ->select(
-                "items.id",
-                "items.name",
-                "items.display_name",
-                "items.slug",
-                "items.pos_item_id",
-                "items.parent_item_number",
-                "items.selling_price",
-                "items.discount_percentage",
-                "items.discount_is_active",
-                "items.discount_starts_at",
-                "items.discount_ends_at",
-                "items.image_url",
-                "items.quantity",
-                "items.stock_status",
-                "items.is_bulky",
-                "categories.name as category_name"
-            )
-            ->when($request->filled("category"), function ($q) use ($request) {
-                $q->orderByRaw("CASE WHEN categories.slug = ? THEN 0 ELSE 1 END", [$request->category]);
-            })
-            ->orderByRaw("CASE WHEN items.image_url IS NULL OR TRIM(items.image_url) = '' THEN 1 ELSE 0 END")
-            ->orderBy("items.name")
-            ->when($limit !== null, fn ($q) => $q->limit($limit))
+            ->pluck("items.id");
+
+        $matches = Item::query()
+            ->visible()
+            ->whereIn("id", $matchIds)
+            ->with(["category", "parentItem", "variations.parentItem"])
             ->get();
 
-        $posIds = $items->pluck("pos_item_id")->filter()->values();
-        $parentNumbers = $items->pluck("parent_item_number")->filter()->values();
-        $variationsByParent = Item::whereIn("parent_item_number", $posIds)
-            ->orderBy("display_name")
-            ->get()
-            ->groupBy("parent_item_number");
-        $parentsById = Item::whereIn("pos_item_id", $parentNumbers)
-            ->get()
-            ->keyBy("pos_item_id");
-
-        $results = $items->map(function ($item) use ($variationsByParent, $parentsById) {
-            $isVariation = ! empty($item->parent_item_number);
-
-            $variations = collect();
-            $parent = null;
-            if ($isVariation) {
-                $variations = $variationsByParent->get($item->parent_item_number, collect());
-                $parent = $parentsById->get($item->parent_item_number);
-            } else {
-                $variations = $variationsByParent->get($item->pos_item_id, collect());
+        $resolved = collect();
+        foreach ($matches as $item) {
+            $shown = $item;
+            if ($item->isVariation() && $item->parentItem && $item->parentItem->visibleInStore()) {
+                $shown = $item->parentItem;
+                $shown->loadMissing(["category", "variations.parentItem"]);
             }
+            $resolved[$shown->id] = $shown;
+        }
 
-            $options = Item::dedupeVariations($variations)->map(fn ($v) => $this->variationOption($v))->values();
-            if ($parent && $isVariation && $options->doesntContain("id", $parent->id)) {
-                $options->prepend($this->parentOption($parent));
-            }
-            $matched = $options->first(fn ($option) => (int) $option["id"] === (int) $item->id);
-            $stock = $matched ? (int) $matched["stock"] : max(0, (int) $item->quantity);
-            $isBulky = $parent && $isVariation ? (bool) $parent->is_bulky : (bool) $item->is_bulky;
+        $categorySlug = $request->filled("category") ? (string) $request->category : null;
+        $results = $resolved->values()
+            ->sortBy(function (Item $item) use ($categorySlug) {
+                $imageMissing = trim((string) $item->getRawOriginal("image_url")) === '' ? 1 : 0;
+                $categoryRank = $categorySlug && $item->category?->slug === $categorySlug ? 0 : 1;
 
-            return [
-                "id" => $item->id,
-                "name" => $item->name,
-                "display_name" => $item->display_name,
-                "slug" => $item->slug,
-                "selling_price" => (float) $item->selling_price,
-                "discount_price" => $this->effectivePrice($item),
-                "image_url" => $item->image_url ?: ($parent?->image_url ?? null),
-                "stock" => $stock,
-                "stock_status" => $item->stock_status,
-                "quantity" => $stock,
-                "category" => $item->category_name,
-                "is_variation" => $isVariation,
-                "is_bulky" => $isBulky,
-                "parent" => $parent ? [
-                    "id" => $parent->id,
-                    "name" => $parent->name,
-                    "display_name" => $parent->display_name,
-                    "slug" => $parent->slug,
-                ] : null,
-                "variations" => $options->all(),
-            ];
-        });
+                return [$categoryRank, $imageMissing, mb_strtolower($item->name)];
+            })
+            ->when($limit !== null, fn ($rows) => $rows->take($limit))
+            ->map(fn (Item $item) => $this->formatItem($item))
+            ->values();
 
-        return response()->json(["items" => $results, "exact_match" => false, "mode" => $mode, "total" => count($results)]);
+        return response()->json(["items" => $results, "exact_match" => false, "mode" => $mode, "total" => $results->count()]);
     }
 
     /**
@@ -227,7 +181,7 @@ class SearchController extends Controller
             "discount_price" => $item->isDiscounted() ? (float) $item->discount_price : null,
             "image_url" => $item->image_url,
             "stock" => $item->effectiveQuantity(),
-            "stock_status" => $item->stock_status,
+            "stock_status" => $item->effectiveStockStatus(),
             "quantity" => $item->effectiveQuantity(),
             "category" => $item->category?->name,
             "is_variation" => $item->isVariation(),
@@ -274,24 +228,5 @@ class SearchController extends Controller
             "is_variation" => false,
             "is_bulky" => (bool) $item->is_bulky,
         ];
-    }
-
-    private function effectivePrice(object $item): ?float
-    {
-        $now = now();
-        $active = (bool) $item->discount_is_active;
-
-        if ($item->discount_starts_at && $now < $item->discount_starts_at) {
-            $active = false;
-        }
-        if ($item->discount_ends_at && $now > $item->discount_ends_at) {
-            $active = false;
-        }
-
-        if (!$active || empty($item->discount_percentage)) {
-            return null;
-        }
-
-        return round((float) $item->selling_price * (1 - (float) $item->discount_percentage / 100), 2);
     }
 }

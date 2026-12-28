@@ -146,7 +146,7 @@ class PosSyncService
 
     private function create(array $payload, bool $isVariation, ?string $parentItemNumber): array
     {
-        $name = trim((string) ($payload['name'] ?? ''));
+        $name = Item::collapseWhitespace((string) ($payload['name'] ?? ''));
         if ($name === '') {
             return $this->fail('name is required for create', $payload['pos_item_id'] ?? '');
         }
@@ -166,7 +166,7 @@ class PosSyncService
             'parent_item_number' => $parentItemNumber,
             'category_id' => $this->resolveCategory($payload['category'] ?? ''),
             'name' => $name,
-            'display_name' => $this->nullableString($payload['display_name'] ?? null),
+            'display_name' => $this->nullableName($payload['display_name'] ?? null),
             'slug' => $this->makeUniqueSlug($name),
             'cost_price' => $this->money($payload['cost_price'] ?? 0),
             'selling_price' => $this->money($payload['selling_price'] ?? 0),
@@ -271,14 +271,14 @@ class PosSyncService
         $data = [];
 
         if (array_key_exists('name', $payload)) {
-            $name = trim((string) $payload['name']);
+            $name = Item::collapseWhitespace((string) $payload['name']);
             if ($name !== '' && (string) ($raw['name'] ?? '') !== $name) {
                 $data['name'] = $name;
             }
         }
 
         if (array_key_exists('display_name', $payload)) {
-            $displayName = $this->nullableString($payload['display_name']);
+            $displayName = $this->nullableName($payload['display_name']);
             if (($raw['display_name'] ?? null) !== $displayName) {
                 $data['display_name'] = $displayName;
             }
@@ -1054,6 +1054,13 @@ class PosSyncService
     private function nullableString(mixed $value): ?string
     {
         $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
+    }
+
+    private function nullableName(mixed $value): ?string
+    {
+        $value = Item::collapseWhitespace((string) $value);
 
         return $value === '' ? null : $value;
     }

@@ -60,7 +60,7 @@ class CatalogSnapshotController extends Controller
         $latestUpdate = $stats->latest_update ? (string) $stats->latest_update : null;
         $barcodeMax = (int) DB::table('item_barcodes')->max('id');
         $pack = Item::packStockEnabled() ? '1' : '0';
-        $revision = substr(sha1($count.'|'.$latestUpdate.'|'.$pack.'|'.$barcodeMax.'|img2'), 0, 20);
+        $revision = substr(sha1($count.'|'.$latestUpdate.'|'.$pack.'|'.$barcodeMax.'|stock3'), 0, 20);
 
         return [
             'revision' => $revision,
@@ -229,6 +229,7 @@ class CatalogSnapshotController extends Controller
             $display = (string) ($item->display_name ?? '');
             $price = (float) $item->selling_price;
             $codes = $barcodes->get($item->id, collect())->pluck('barcode_value')->filter()->implode('|');
+            $stock = $this->stock($item, $packStock);
 
             return [
                 (int) $item->id,
@@ -238,12 +239,12 @@ class CatalogSnapshotController extends Controller
                 (string) $item->pos_item_id,
                 $price,
                 $this->discountPrice($item, $price),
-                $this->stock($item, $packStock),
+                $stock,
                 (string) ($item->category_name ?? ''),
                 (string) ($item->category_slug ?? ''),
                 $this->imagePath($item),
                 $codes,
-                (string) ($item->stock_status ?? ''),
+                Item::stockStatusForQuantity($stock),
             ];
         })->all();
     }

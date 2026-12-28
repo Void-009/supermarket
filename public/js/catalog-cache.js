@@ -100,6 +100,16 @@
         });
     }
 
+    function collapse(text) {
+        return String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    function parentPos(item) {
+        var pos = String(item.pos || '');
+        var at = pos.indexOf('@');
+        return at === -1 ? pos : pos.slice(0, at);
+    }
+
     function toItem(row) {
         var barcodes = row[11] ? String(row[11]).split('|').filter(Boolean) : [];
         return {
@@ -116,7 +126,7 @@
             image: row[10] || '',
             barcodes: barcodes,
             status: row[12] || (Number(row[7] || 0) > 0 ? 'in_stock' : 'out_of_stock'),
-            haystack: (row[1] + ' ' + (row[2] || '') + ' ' + (row[4] || '') + ' ' + (row[8] || '') + ' ' + (row[11] || '')).toLowerCase()
+            haystack: collapse(row[1] + ' ' + (row[2] || '') + ' ' + (row[4] || '') + ' ' + (row[8] || '') + ' ' + (row[11] || ''))
         };
     }
 
@@ -214,23 +224,33 @@
     }
 
     function search(query, mode, category, limit, shape) {
-        var q = String(query || '').trim().toLowerCase();
+        var q = collapse(query);
         var cap = limit || 80;
         var map = shape === 'price' ? asPrice : asLive;
         var exact = false;
         var found = [];
 
         if (mode === 'barcode') {
-            var barcode = byBarcode.get(q);
+            var barcode = byBarcode.get(String(query || '').trim().toLowerCase());
             exact = !!barcode;
             found = barcode ? [barcode] : [];
         } else if (mode === 'id') {
-            var byNumber = byPos.get(q) || byId.get(Number(q)) || null;
+            var rawId = String(query || '').trim().toLowerCase();
+            var byNumber = byPos.get(rawId) || byId.get(Number(rawId)) || null;
             exact = !!byNumber;
             found = byNumber ? [byNumber] : [];
         } else if (q.length) {
+            var seen = {};
             for (var i = 0; i < items.length; i++) {
-                if (items[i].haystack.indexOf(q) !== -1) found.push(items[i]);
+                if (items[i].haystack.indexOf(q) === -1) continue;
+                var shown = items[i];
+                if (String(shown.pos || '').indexOf('@') !== -1) {
+                    var parent = byPos.get(parentPos(shown));
+                    if (parent) shown = parent;
+                }
+                if (seen[shown.id]) continue;
+                seen[shown.id] = true;
+                found.push(shown);
             }
             found.sort(function (a, b) {
                 var aCat = category && a.categorySlug === category ? 0 : 1;

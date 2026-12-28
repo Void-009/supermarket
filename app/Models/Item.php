@@ -127,12 +127,58 @@ class Item extends Model
             });
     }
 
+    /**
+     * Collapse runs of whitespace so "SAF  Instant" and "SAF Instant"
+     * are the same string for search and POS name cleanup.
+     */
+    public static function collapseWhitespace(?string $value): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', (string) $value) ?? '');
+    }
+
+    public static function searchNeedle(?string $search): string
+    {
+        return mb_strtolower(static::collapseWhitespace($search));
+    }
+
+    public static function escapeLike(string $value): string
+    {
+        return addcslashes($value, '%_\\');
+    }
+
+    /**
+     * SQL that lowercases a name and treats any run of spaces as one space.
+     * MariaDB REGEXP_REPLACE is available on the shop servers.
+     */
+    public static function collapsedSql(string $column): string
+    {
+        return "LOWER(REGEXP_REPLACE(TRIM(COALESCE({$column}, '')), '[[:space:]]+', ' '))";
+    }
+
     public function scopeSearchable(Builder $query, string $search): Builder
     {
-        return $query->where(function (Builder $q) use ($search) {
-            $q->where('name', 'like', "%{$search}%")
-                ->orWhereHas('barcodes', function (Builder $bq) use ($search) {
-                    $bq->where('barcode_value', 'like', "%{$search}%");
+        $needle = static::searchNeedle($search);
+        if ($needle === '') {
+            return $query;
+        }
+
+        $like = '%'.static::escapeLike($needle).'%';
+        $table = $query->getModel()->getTable();
+        $barcode = static::escapeLike(mb_strtolower(trim($search)));
+
+        return $query->where(function (Builder $q) use ($like, $table, $barcode, $search) {
+            $q->whereRaw(static::collapsedSql($table.'.name').' LIKE ?', [$like])
+                ->orWhereRaw(static::collapsedSql($table.'.display_name').' LIKE ?', [$like])
+                ->orWhereHas('barcodes', function (Builder $bq) use ($barcode, $search) {
+                    $bq->where('barcode_value', 'like', '%'.$barcode.'%')
+                        ->orWhere('barcode_value', 'like', '%'.$search.'%');
+                })
+                ->orWhereHas('variations', function (Builder $vq) use ($like) {
+                    $vq->visible()
+                        ->where(function (Builder $inner) use ($like) {
+                            $inner->whereRaw(static::collapsedSql('name').' LIKE ?', [$like])
+                                ->orWhereRaw(static::collapsedSql('display_name').' LIKE ?', [$like]);
+                        });
                 });
         });
     }
@@ -349,6 +395,25 @@ class Item extends Model
         }
 
         return $this->effectiveQuantity() > 0;
+    }
+
+    /**
+     * Customer-facing stock label. Variation rows keep a dummy till quantity,
+     * so their stored stock_status is often out_of_stock even when the parent
+     * still has enough units to sell a pack.
+     */
+    public function effectiveStockStatus(): string
+    {
+        return static::stockStatusForQuantity($this->effectiveQuantity());
+    }
+
+    public static function stockStatusForQuantity(int $quantity): string
+    {
+        if ($quantity <= 0) {
+            return 'out_of_stock';
+        }
+
+        return $quantity < 5 ? 'low_stock' : 'in_stock';
     }
 
     public function scopeParents(Builder $query): Builder

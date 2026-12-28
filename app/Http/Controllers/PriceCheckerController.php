@@ -78,10 +78,7 @@ class PriceCheckerController extends Controller
         if ($items->isEmpty()) {
             $nameItems = Item::visible()
                 ->orderImagesFirst()
-                ->where(function ($q) use ($query) {
-                    $q->where('name', 'like', '%' . $query . '%')
-                      ->orWhere('display_name', 'like', '%' . $query . '%');
-                })
+                ->searchable($query)
                 ->with('category')
                 ->limit($limit)
                 ->get();
@@ -111,11 +108,7 @@ class PriceCheckerController extends Controller
         if ($items->isEmpty()) {
             $fallback = Item::visible()
                 ->orderImagesFirst()
-                ->where(function ($q) use ($query) {
-                    $q->where('name', 'like', '%' . $query . '%')
-                      ->orWhere('display_name', 'like', '%' . $query . '%')
-                      ->orWhereHas('barcodes', fn($q) => $q->where('barcode_value', 'like', '%' . mb_strtolower($query) . '%'));
-                })
+                ->searchable($query)
                 ->with('category')
                 ->limit($limit)
                 ->get();
